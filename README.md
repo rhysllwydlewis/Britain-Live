@@ -19,6 +19,8 @@ The existing six environmental scenes remain. The seventh scene is a 72-second E
 
 [Production broadcast](https://britain-live-production.up.railway.app/broadcast) · [Health](https://britain-live-production.up.railway.app/health)
 
+The full energy change-set review is recorded in [the energy release notes](docs/ENERGY-V18.md), including the previous live clipping failure, corrections and limitations. Current sign-off requires matching-commit live audit evidence.
+
 Older version notes below are historical.
 
 ## Latest development pass — V1.2
