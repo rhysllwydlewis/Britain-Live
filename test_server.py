@@ -58,7 +58,7 @@ class Tests(unittest.TestCase):
  def test_partial_overflows(self):
   def f(name,url):
    if name=='Wessex Water':raise ValueError('offline')
-   return [{'id':name,'status':1,'company':name}]
+   return [{'id':name,'status':1,'company':name,'updated':server.now()}]
   with mock.patch.object(server,'overflow_company',side_effect=f):out=server.overflow()
   self.assertEqual(len(out['rows']),len(server.OVERFLOW_PROVIDERS)-1);self.assertIsNone(out['coverage']['Wessex Water']['active']);server.store('sewage',out);self.assertEqual(server.snapshot()['feeds']['sewage']['count'],len(server.OVERFLOW_PROVIDERS)-1)
  def test_coverage_change_resets_history_and_baselines(self):
@@ -81,4 +81,39 @@ class Tests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d, mock.patch.object(server,'CACHE_PATH',Path(d)/'history.json'):
    server.CACHE_PATH.write_text(json.dumps({'version':1,'history':{'weather':[{'time':server.now(),'value':15}]}}));server.restore()
    self.assertEqual(server.HISTORY['weather'][0]['value'],15);self.assertIsNone(server.snapshot()['feeds']['weather']['count'])
+ def test_model_source_age_and_numeric_bounds(self):
+  import datetime as dt
+  at=dt.datetime.now(server.UTC);past=(at-dt.timedelta(hours=2)).isoformat();fresh=at.isoformat()
+  raw=[{'current':{'time':fresh,'temperature_2m':8,'precipitation':-5,'wind_speed_10m':True,'wind_direction_10m':400}} for _ in server.SITES]
+  raw[0]['current']['time']=past
+  with mock.patch.object(server,'js',return_value=raw):
+   r=server.weather();self.assertEqual(len(r),23);self.assertIsNone(r[0]['rain']);self.assertIsNone(r[0]['wind']);self.assertIsNone(r[0]['direction'])
+  self.assertIsNone(server.num(True));self.assertIsNone(server.iso(True))
+ def test_model_snapshot_does_not_keep_expired_sites(self):
+  import datetime as dt
+  old=(dt.datetime.now(server.UTC)-dt.timedelta(minutes=91)).isoformat()
+  server.store('weather',[{'id':'old','time':old,'temp':20},{'id':'fresh','time':server.now(),'temp':8}])
+  f=server.snapshot()['feeds']['weather'];self.assertEqual([r['id'] for r in f['rows']],['fresh']);self.assertEqual(f['count'],1)
+  server.STATE['weather']['rows']=server.STATE['weather']['rows'][:1]
+  f=server.snapshot()['feeds']['weather'];self.assertEqual(f['status'],'stale');self.assertIsNone(f['count'])
+ def test_flood_invalid_schema_and_duplicate_ids(self):
+  with mock.patch.object(server,'js',return_value={'items':[{'broken':'shape'}]}),self.assertRaises(ValueError):server.floods()
+  row={'id':'a','description':'River','severityLevel':2,'timeRaised':server.now()}
+  with mock.patch.object(server,'js',return_value={'items':[row,row]}):self.assertEqual(len(server.floods()),1)
+ def test_overflow_duplicate_page_rejected(self):
+  stamp=server.now()
+  raw={'features':[{'attributes':{'OBJECTID':1,'Id':'a','Status':1,'LastUpdated':stamp}}],'exceededTransferLimit':True}
+  with mock.patch.object(server,'js',return_value=raw),self.assertRaisesRegex(ValueError,'Duplicate'):server.overflow_company('Thames Water','https://example.invalid')
+ def test_overflow_snapshot_reclassifies_expired_monitor(self):
+  import datetime as dt
+  old=(dt.datetime.now(server.UTC)-dt.timedelta(hours=4)).isoformat()
+  fresh=server.now();name='Thames Water'
+  rows=[{'id':'old','company':name,'status':1,'updated':old},{'id':'new','company':name,'status':1,'updated':fresh}]
+  server.store('sewage',{'rows':rows,'coverage':{name:{'status':'available','monitors':2,'active':2}}})
+  f=server.snapshot()['feeds']['sewage'];self.assertEqual(f['count'],1);self.assertEqual(f['coverage'][name]['active'],1)
+  self.assertEqual(server.broadcast_snapshot({'feeds':{'sewage':f}})['feeds']['sewage']['monitorTotals'],{'monitors':2,'active':1,'stopped':0,'unknown':1})
+ def test_event_recovery_is_baseline_not_new_alert(self):
+  r={'id':'one','severity':2,'lat':52,'lon':-3,'time':server.now()}
+  server.store('flood',[r]);server.STATE['flood']['error']='offline'
+  server.store('flood',[r,{**r,'id':'two'}]);self.assertFalse(server.EVENT)
 if __name__=='__main__':unittest.main()
