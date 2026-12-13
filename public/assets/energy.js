@@ -10,6 +10,7 @@ const Energy=(()=>{
  const value=k=>latest(k)?.value;
  const stamp=k=>latest(k)?.time?when(latest(k).time):'Unavailable';
  const sum=(a,key)=>a.reduce((s,x)=>s+(Number.isFinite(x[key])?x[key]:0),0);
+ const carbonColour=v=>v<=100?'#69c6a1':v<=200?'#e1c16b':'#ec8d78';
  const num=(n,d=1)=>fmt(n,d);
  const renew=()=>active('energy_mix')?sum(get('energy_mix').filter(x=>['wind','solar','hydro','biomass'].includes(x.id)),'value'):null;
  const providers=()=>['UK Power Networks','Northern Powergrid'].map(n=>[n,active('powercuts')?feed('powercuts').coverage?.[n]:null]);
@@ -51,9 +52,17 @@ const Energy=(()=>{
   else if(i===1){summary=big(num(renew(),1),'%','Renewable share of modelled supply');const fuel=get('energy_generation').filter(x=>!x.id.startsWith('INT')&&x.mw>0).sort((a,b)=>b.mw-a.mw);const labels={CCGT:'Gas · CCGT',OCGT:'Gas · OCGT',WIND:'Wind',NUCLEAR:'Nuclear',BIOMASS:'Biomass',NPSHYD:'Hydro',PS:'Pumped storage',COAL:'Coal',OIL:'Oil',OTHER:'Other'};detail='<div class="energy-range energy-range-two">'+stat('Metered output',fuel.length?num(sum(fuel,'mw')/1000,2):'—','GW')+stat('Wind output',fuel.some(x=>x.id==='WIND')?num((fuel.find(x=>x.id==='WIND')?.mw??0)/1000,2):'—','GW')+'</div><h2 class="energy-subtitle">Metered generation · GW</h2>'+bars(fuel.map(x=>[labels[x.id]||x.id,x.mw/1000,({WIND:palette.wind,CCGT:palette.gas,OCGT:palette.gas,NUCLEAR:palette.nuclear,BIOMASS:palette.biomass,NPSHYD:palette.hydro,COAL:palette.coal}[x.id]||palette.other)]),'GW')+'<p class="railnote">Metered output excludes some embedded generation. Modelled mix includes estimated solar.</p>';}
   else if(i===2){let a=get('powercuts');summary=big(cov()?num(sum(a,'customers'),0):'—','customers','Confirmed off supply · reporting operators only');detail='<div class="energy-range energy-range-two">'+stat('Confirmed incidents',cov()?num(a.length,0):'—','')+stat('Reporting networks',cov()+' / 2','')+'</div>'+table(['Network','Status','Customers'],providers().map(([n,v])=>[n,v?.status==='available'?fmt(v.incidents)+(v.incidents===1?' cut':' cuts'):'Unavailable',v?.status==='available'?fmt(v.customers):'—']))+'<h2 class="energy-subtitle">Largest reported power cuts</h2>'+(a.length?table(['Area','Network','Customers'],a.slice(0,5).map(x=>[x.name,x.company==='UK Power Networks'?'UKPN':'NPG',fmt(x.customers)])):cov()?'<div class="energy-empty">No confirmed cuts in reporting feeds.</div>':missing())+'<p class="railnote">Partial coverage. Approximate incident locations. For a power cut, call 105.</p>';legend='Power cuts · confirmed customers · partial coverage';}
   else if(i===3){const a=links(),imports=sum(a.filter(x=>x.mw>0),'mw')/1000,exports=-sum(a.filter(x=>x.mw<0),'mw')/1000;summary=big(active('energy_generation')?num(imports-exports,2):'—','GW','Net imports · negative = net exports');detail='<div class="energy-stat-pair">'+stat('Imports',active('energy_generation')?num(imports,2):'—','GW')+stat('Exports',active('energy_generation')?num(exports,2):'—','GW')+'</div><h2 class="energy-subtitle">Interconnector flows · signed GW</h2>'+bars(a.map(x=>[x.label,x.mw/1000,x.mw<0?'#b79ae8':'#4eb8b0']),'GW')+'<p class="railnote">Teal imports · purple exports. Positive = imports to GB; negative = exports. '+esc(stamp('energy_generation'))+'</p>';legend='Schematic net flows · arrows show direction, not cable routes';}
-  else if(i===4){let c=latest('energy_carbon');summary=big(num(c?.value,0),'gCO₂/kWh',c?(c.kind==='actual'?'National actual':'National forecast')+' · '+stamp('energy_carbon'):'National carbon intensity unavailable');detail='<div class="energy-price">'+stat('Wholesale market index',num(value('energy_price'),2),'£/MWh','APXMIDP · '+stamp('energy_price'))+line(get('energy_price'),'#efaa61','£/MWh')+'</div><h2 class="energy-subtitle">Regional carbon intensity · forecast</h2>'+bars(get('energy_regions').slice().sort((a,b)=>b.value-a.value).slice(0,5).map(x=>[x.name,x.value,'#80bd95']),'');legend='Regional forecasts · gCO₂/kWh · green ≤100 · amber 101–200 · coral >200';}
-  else {let a=get('energy_forecast').filter(x=>Date.parse(x.time)>Date.now()),w=get('energy_notices').filter(x=>Date.now()-Date.parse(x.time)<=86400000);legend='GB national forecast · no regional data for this panel';summary=big(num(a[0]?.value),'GW','Next forecast period · '+(a[0]?when(a[0].time):'Unavailable'));detail='<h2 class="energy-subtitle">National demand forecast · next 12 hours</h2>'+line(a,'#ac99e5','GW',true)+(a.length?'<div class="energy-range energy-range-two">'+stat('Forecast low',num(Math.min(...a.map(x=>x.value))),'GW')+stat('Forecast peak',num(Math.max(...a.map(x=>x.value))),'GW')+'</div>':'')+'<h2 class="energy-subtitle">Grid notices · last 24 hours</h2>'+(!active('energy_notices')?missing():w.length?w.slice(0,2).map(x=>`<div class="energy-notice"><b>${esc(x.name)}</b><span>${esc(when(x.time))}</span><p>${esc(x.detail.slice(0,180))}${x.detail.length>180?'…':''}</p></div>`).join(''):'<div class="energy-empty">No notices published in this window.</div>')+'<p class="railnote">Published notices do not establish current grid alert status.</p>';}
+  else if(i===4){let c=latest('energy_carbon');summary=big(num(c?.value,0),'gCO₂/kWh',c?(c.kind==='actual'?'National actual':'National forecast')+' · '+stamp('energy_carbon'):'National carbon intensity unavailable');detail='<div class="energy-price">'+stat('Wholesale market index',num(value('energy_price'),2),'£/MWh','APXMIDP · '+stamp('energy_price'))+line(get('energy_price'),'#efaa61','£/MWh')+'</div><h2 class="energy-subtitle">Regional carbon intensity · forecast</h2>'+bars(get('energy_regions').slice().sort((a,b)=>b.value-a.value).slice(0,5).map(x=>[x.name,x.value,carbonColour(x.value)]),'');legend='Regional forecasts · gCO₂/kWh · green ≤100 · amber 101–200 · coral >200';}
+  else {let a=get('energy_forecast').filter(x=>Date.parse(x.time)>Date.now()),w=get('energy_notices').filter(x=>Date.now()-Date.parse(x.time)<=86400000);legend='Regional carbon context · demand forecast is national';summary=big(num(a[0]?.value),'GW','Next forecast period · '+(a[0]?when(a[0].time):'Unavailable'));detail='<h2 class="energy-subtitle">National demand forecast · next 12 hours</h2>'+line(a,'#ac99e5','GW',true)+(a.length?'<div class="energy-range energy-range-two">'+stat('Forecast low',num(Math.min(...a.map(x=>x.value))),'GW')+stat('Forecast peak',num(Math.max(...a.map(x=>x.value))),'GW')+'</div>':'')+'<h2 class="energy-subtitle">Grid notices · last 24 hours</h2>'+(!active('energy_notices')?missing():w.length?w.slice(0,2).map(x=>`<div class="energy-notice"><b>${esc(x.name)}</b><span>${esc(when(x.time))}</span><p>${esc(x.detail.slice(0,180))}${x.detail.length>180?'…':''}</p></div>`).join(''):'<div class="energy-empty">No notices published in this window.</div>')+'<p class="railnote">Published notices do not establish current grid alert status.</p>';}
   return {summary,detail,title,note,legend};
+ }
+ // Clip schematic links to the visible map; preserve their actual direction.
+ function clipFlow(p,q){
+  const dx=q[0]-p[0],dy=q[1]-p[1];let lo=0,hi=1;
+  for(const [d,n] of [[-dx,p[0]-24],[dx,canvas.width-28-p[0]],[-dy,p[1]-100],[dy,canvas.height-65-p[1]]]){
+   if(d===0){if(n<0)return null;continue;}const u=n/d;if(d<0)lo=Math.max(lo,u);else hi=Math.min(hi,u);if(lo>hi)return null;
+  }
+  return [[p[0]+lo*dx,p[1]+lo*dy],[p[0]+hi*dx,p[1]+hi*dy]];
  }
  function flowMap(t){
   const refs={France:{ids:['INTFR','INTIFA2','INTELEC'],near:[.6,50.95],far:[2.65,50.55]},Netherlands:{ids:['INTNED'],near:[.7,51.85],far:[3.25,52.15]},Belgium:{ids:['INTNEM'],near:[1.1,51.1],far:[3.8,51.15]},Norway:{ids:['INTNSL'],near:[-1.6,55.1],far:[1.4,56.15]},Denmark:{ids:['INTVKL'],near:[.2,53.1],far:[3.8,54]},Ireland:{ids:['INTEW','INTGRNL'],near:[-4.5,52.1],far:[-7.6,52.35]},'Northern Ireland':{ids:['INTIRL'],near:[-4.6,55.65],far:[-6.45,54.8]}};
@@ -61,25 +70,26 @@ const Energy=(()=>{
   for(const [label,r] of Object.entries(refs)){
    const parts=all.filter(x=>r.ids.includes(x.id));if(!parts.length)continue;
    const mw=sum(parts,'mw');if(Math.abs(mw)<1)continue;
-   const imp=mw>0,c=imp?'#66d1bf':'#b69ae8',p=project(...(imp?r.far:r.near)),q=project(...(imp?r.near:r.far)),dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy);if(len<8)continue;
+   const imp=mw>0,c=imp?'#66d1bf':'#b69ae8',segment=clipFlow(project(...(imp?r.far:r.near)),project(...(imp?r.near:r.far)));if(!segment)continue;
+   const [p,q]=segment,dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy);if(len<18)continue;
    const w=Math.min(7,2+Math.sqrt(Math.abs(mw)/150)),ang=Math.atan2(dy,dx);
    ctx.save();ctx.strokeStyle=c;ctx.fillStyle=c;ctx.globalAlpha=.8;ctx.lineWidth=w;ctx.setLineDash([8,6]);ctx.lineDashOffset=-(t/90)%14;ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(...q);ctx.lineTo(q[0]-13*Math.cos(ang-.45),q[1]-13*Math.sin(ang-.45));ctx.lineTo(q[0]-13*Math.cos(ang+.45),q[1]-13*Math.sin(ang+.45));ctx.closePath();ctx.fill();ctx.restore();
-   reserveMarker(q[0],q[1],20);city(label,num(Math.abs(mw)/1000,2)+' GW',p[0],p[1]);
+   reserveMarker(q[0],q[1],20);const value=Math.abs(mw);city(label,value<100?num(value,0)+' MW':num(value/1000,2)+' GW',(p[0]+q[0])/2,(p[1]+q[1])/2);
   }
  }
  function map(i,t){
   if(i===3&&!focus){flowMap(t);}
   else if(i===2||focus?.topic==='powercuts'){
    for(const r of get('powercuts')){if(!Number.isFinite(r.lat)||!Number.isFinite(r.lon))continue;const [x,y]=project(r.lon,r.lat);let size=Math.min(26,Math.max(11,8+Math.sqrt(r.customers)*.45));reserveMarker(x,y,size);ctx.save();ctx.fillStyle='#ff986b';ctx.strokeStyle='#26191c';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,size/2,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.restore();if(r.customers>=100)city(r.name,fmt(r.customers),x,y);}
-  }else if(i===4||i===0||i===1){
-   for(const r of get('energy_regions')){const [x,y]=project(r.lon,r.lat),c=r.value<=100?'#69c6a1':r.value<=200?'#e1c16b':'#ec8d78';mapMarker('marker-air',x,y,23,c);city(r.name,fmt(r.value),x,y);}
+  }else if(i===4||i===0||i===1||i===5){
+   for(const r of get('energy_regions')){const [x,y]=project(r.lon,r.lat),c=carbonColour(r.value);mapMarker('marker-air',x,y,23,c);city(r.name,fmt(r.value),x,y);}
   }
  }
  function legend(i,focus){
   const key=(title,items,note='')=>'<div class="legend-head">'+esc(title)+'</div><div class="energy-legend-keys">'+items.map(([colour,label])=>'<div><i style="background:'+colour+'"></i><span>'+esc(label)+'</span></div>').join('')+'</div>'+(note?'<div class="legend-note">'+esc(note)+'</div>':'');
   if(focus?.topic==='powercuts'||i===2)return key('Reported power cuts',[['#ff986b','Customers off supply']],'Approximate locations · partial coverage');
   if(i===3)return key('International flows',[['#66d1bf','Imports into GB'],['#b69ae8','Exports from GB']],'Schematic arrows · not cable routes');
-  if(i===5)return '<div class="legend-head">GB demand forecast</div><div class="legend-note">National series · no regional forecast overlay</div>';
+  if(i===5)return key('Regional carbon context',[['#69c6a1','≤100'],['#e1c16b','101–200'],['#ec8d78','>200']],'Forecast gCO₂/kWh · demand chart is national');
   return key('Regional carbon',[['#69c6a1','≤100'],['#e1c16b','101–200'],['#ec8d78','>200']],'Forecast gCO₂/kWh');
  }
  return {keys,panels,rail,view,map,legend,latest,value,cov,renew};
