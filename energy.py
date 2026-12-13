@@ -1,5 +1,6 @@
 """Official energy feeds. Independent polling and timestamp validation; GB, not UK totals."""
 import datetime as dt
+from concurrent.futures import ThreadPoolExecutor
 import urllib.parse as u
 
 ELEXON='https://data.elexon.co.uk/bmrs/api/v1'
@@ -10,6 +11,18 @@ OPERATORS=('UK Power Networks','Northern Powergrid')
 FUELS={'BIOMASS','CCGT','COAL','INTELEC','INTEW','INTFR','INTGRNL','INTIFA2','INTIRL','INTNED','INTNEM','INTNSL','INTVKL','NPSHYD','NUCLEAR','OCGT','OIL','OTHER','PS','WIND'}
 REGIONS={1:(57.4,-4.5),2:(55.8,-3.7),3:(54.0,-2.7),4:(55.0,-1.7),5:(53.8,-1.1),6:(53.1,-3.4),7:(51.7,-3.6),8:(52.6,-2.0),9:(52.8,-.8),10:(52.4,1.0),11:(50.7,-3.6),12:(51.3,-1.8),13:(51.5,-.13),14:(51.2,.7)}
 UTC=dt.timezone.utc
+
+# Source observation ages are independent of the successful HTTP fetch time.
+SOURCE_MAX_AGE={'energy_demand':120,'energy_generation':30,'energy_frequency':10,
+                'energy_price':180,'energy_carbon':120,'energy_mix':120,'energy_regions':120}
+OUTAGE_MAX_AGE=90
+
+def source_fresh(t,minutes,at=None):
+    if not t:return False
+    try:
+        age=((at or dt.datetime.now(UTC))-dt.datetime.fromisoformat(t)).total_seconds()
+        return -120<=age<=minutes*60
+    except (TypeError,ValueError,OverflowError):return False
 
 def window(minutes):
     end=dt.datetime.now(UTC)
@@ -23,9 +36,7 @@ def create_feeds(js,iso,num,txt,point):
         if not isinstance(v,list):raise ValueError('Expected data array')
         return v
     def fresh(t,minutes):
-        if not t:return False
-        age=(dt.datetime.now(UTC)-dt.datetime.fromisoformat(t)).total_seconds()
-        return -120<=age<=minutes*60
+        return source_fresh(t,minutes)
     def series(raw,field,stamp='startTime',maxage=120,limit=96,scale=1):
         by={}
         for r in records(raw):
@@ -109,46 +120,71 @@ def create_feeds(js,iso,num,txt,point):
     def ods(base):
         metadata=request(base).get('metas',{}).get('default',{})
         stamp=iso(metadata.get('data_processed') or metadata.get('modified'))
-        if not fresh(stamp,90):raise ValueError('Outage dataset overdue')
-        result=[];offset=0
+        if not fresh(stamp,OUTAGE_MAX_AGE):raise ValueError('Outage dataset overdue')
+        result=[];offset=0;expected=None
         while True:
             raw=request(base,'/records',{'limit':100,'offset':offset});items=raw.get('results');total=raw.get('total_count')
-            if not isinstance(items,list) or not isinstance(total,int) or total>5000:raise ValueError('Unexpected outage pagination')
+            if not isinstance(items,list) or type(total) is not int or not 0<=total<=5000:raise ValueError('Unexpected outage pagination')
+            if expected is None:expected=total
+            if total!=expected or len(result)+len(items)>expected:raise ValueError('Outage dataset changed during pagination')
             result.extend(items)
-            if len(result)>=total:break
+            if len(result)==expected:break
             if not items:raise ValueError('Incomplete outage data')
             offset+=len(items)
         return result,stamp
     def normalize_outages(name,raw,stamp):
-        groups={}
+        # Resolve the latest state before excluding restored/zero-customer reports.
+        # Otherwise an older active row can resurrect a restored incident.
+        groups={};recognised=0;now=dt.datetime.now(UTC)
         for x in raw:
+            if not isinstance(x,dict):continue
             if name=='UK Power Networks':
                 i=txt(x.get('fault_id'));n=num(x.get('confirmed_off'));status=txt(x.get('status')).lower()
-                if x.get('date_of_restoration') or status in ('complete','completed','resolved','restored','cancelled'):continue
+                closed=bool(x.get('date_of_restoration')) or status in ('complete','completed','resolved','restored','cancelled')
                 t=iso(x.get('outage_start_date'));updated=iso(x.get('as_at_date'));area=txt(x.get('licence_area'));p=x.get('geo_point_2d') or {};etr=iso(x.get('etr'))
+                if closed:
+                    restored=iso(x.get('date_of_restoration'))
+                    updated=max((v for v in (updated,restored) if v),default=stamp)
             else:
                 i=txt(x.get('incidentid') or x.get('reference'));n=num(x.get('totalconfirmedpowercut'));status=num(x.get('incidentstatus'))
-                if status is None or not 2<=status<=7:continue
+                if status is None:continue
+                closed=not 2<=status<=7
                 t=iso(x.get('loggedtime'));updated=stamp;area=txt(x.get('area'));p={'lat':x.get('lat'),'lon':x.get('lng')};etr=iso(x.get('estimatedtimetillresolution'))
-            if not i or n is None or n<=0 or not t or not fresh(updated,90):continue
-            # No individual addresses, postcodes or provider internal references are displayed.
-            coord=point(p.get('lat'),p.get('lon'))
-            item={'id':name+':'+i,'name':area or name,'company':name,'customers':int(n),'time':t,'updated':updated,'etr':etr,'detail':name}
-            if coord:item.update(lat=round(coord['lat'],2),lon=round(coord['lon'],2))
-            # Multiple postcode rows can describe the same incident. Never add them together.
-            if i not in groups or (item['updated'],item['customers'])>(groups[i]['updated'],groups[i]['customers']):groups[i]=item
-        return list(groups.values())
+            if not i:continue
+            recognised+=1
+            # Zero confirmed customers and explicit restoration supersede active rows.
+            # Missing counts do not certify zero customers; retain a known/unknown state.
+            off=not closed and n is not None and n>0
+            rank=(updated or '',not off,n if off else 0)
+            old=groups.get(i)
+            if old is not None and rank<=old[0]:continue
+            item=None
+            if off:
+                if not t or not updated or n!=int(n) or n>100000000:raise ValueError('Malformed active outage')
+                if dt.datetime.fromisoformat(t)<=now+dt.timedelta(seconds=120):
+                    coord=point(p.get('lat'),p.get('lon')) if isinstance(p,dict) else {}
+                    item={'id':name+':'+i,'name':area or name,'company':name,'customers':int(n),'time':t,'updated':updated,'etr':etr,'detail':name}
+                    if coord:item.update(lat=round(coord['lat'],2),lon=round(coord['lon'],2))
+            groups[i]=(rank,item)
+        if raw and not recognised:raise ValueError('Unrecognised outage response schema')
+        out=[item for _,item in groups.values() if item is not None]
+        if any(not fresh(x['updated'],OUTAGE_MAX_AGE) for x in out):
+            raise ValueError('Active outage records overdue')
+        return out
     def outages():
-        out=[];coverage={}
-        for name,base in zip(OPERATORS,(UKPN,NPG)):
+        def provider(name,base):
             try:
-                raw,stamp=ods(base);rr=normalize_outages(name,raw,stamp);out+=rr
-                coverage[name]={'status':'available','customers':sum(x['customers'] for x in rr),'incidents':len(rr),'updated':stamp}
+                raw,stamp=ods(base);rr=normalize_outages(name,raw,stamp)
+                return name,rr,{'status':'available','customers':sum(x['customers'] for x in rr),'incidents':len(rr),'updated':stamp}
             except Exception as exc:
                 print(name,'power-cut feed:',str(exc)[:160],flush=True)
-                coverage[name]={'status':'unavailable','customers':None,'incidents':None}
+                return name,[],{'status':'unavailable','customers':None,'incidents':None}
+        out=[];coverage={}
+        with ThreadPoolExecutor(max_workers=len(OPERATORS)) as pool:
+            results=pool.map(provider,OPERATORS,(UKPN,NPG))
+            for name,rr,info in results:out.extend(rr);coverage[name]=info
         if not any(x['status']=='available' for x in coverage.values()):raise ValueError('No outage operators reporting')
-        return {'rows':sorted(out,key=lambda x:-x['customers']),'coverage':coverage}
+        return {'rows':sorted(out,key=lambda x:(-x['customers'],x['id'])),'coverage':coverage}
     elex='Contains BMRS data © Elexon Limited copyright and database right '+str(dt.datetime.now(UTC).year)
     ci='Carbon Intensity API (NESO and partners) · CC BY 4.0'
     return {'energy_demand':(demand,300,1200,elex),'energy_generation':(generation,300,900,elex),'energy_frequency':(frequency,60,300,elex),'energy_forecast':(forecast,900,3600,elex),'energy_price':(price,600,1800,elex),'energy_notices':(notices,300,900,elex),'energy_carbon':(carbon,600,1800,ci),'energy_mix':(mix,600,1800,ci),'energy_regions':(regions,600,1800,ci),'powercuts':(outages,300,900,'UK Power Networks · CC BY 4.0; Northern Powergrid · Open Data Licence v1.0')}
