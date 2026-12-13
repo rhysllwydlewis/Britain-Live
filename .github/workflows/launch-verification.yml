@@ -27,7 +27,7 @@ jobs:
           mkdir -p evidence
           git rev-parse HEAD > evidence/commit.txt
           docker build -t britain-live-launch .
-          docker run -d --name britain-live-launch -p 127.0.0.1:8080:8080 -e DISABLE_CACHE=1 britain-live-launch
+          docker run -d --name britain-live-launch -p 127.0.0.1:8080:8080 -e DISABLE_CACHE=1 -e BRITAIN_LIVE_REVISION="$GITHUB_SHA" britain-live-launch
       - name: Install browser
         run: |
           python -m pip install playwright==1.55.0
