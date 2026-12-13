@@ -26,7 +26,7 @@ server.snapshot=lambda: data
 httpd=server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler)
 threading.Thread(target=httpd.serve_forever,daemon=True).start()
 origin='http://127.0.0.1:'+str(httpd.server_address[1])
-for path,kind in [('/broadcast','text/html'),('/health','application/json'),('/api/live','application/json'),('/assets/atmosphere.js','javascript'),('/assets/uk-boundaries-2022.json','application/json'),('/assets/meteocons/rain.svg','image/svg+xml')]:
+for path,kind in [('/broadcast','text/html'),('/health','application/json'),('/ready','application/json'),('/api/live','application/json'),('/assets/atmosphere.js','javascript'),('/assets/uk-boundaries-2022.json','application/json'),('/assets/meteocons/rain.svg','image/svg+xml')]:
  if path.endswith('uk-boundaries-2022.json') and os.environ.get('BOUNDARY_FIXTURE'):continue
  with urllib.request.urlopen(origin+path,timeout=10) as response:
   assert response.status==200 and kind in response.headers.get('Content-Type',''), (path,response.headers)
@@ -71,5 +71,32 @@ with sync_playwright() as p:
  page.route('https://tilecache.rainviewer.com/**',lambda route:route.fulfill(status=200,content_type='image/png',body=png))
  page.evaluate("data.feeds.weather.status='available';data.feeds.weather_grid.status='available';data.feeds.radar={status:'available',rows:[{id:'1',time:new Date(Date.now()-600000).toISOString(),path:'/v2/radar/a7e66569eefb'},{id:'2',time:new Date(Date.now()-300000).toISOString(),path:'/v2/radar/319bd4ad46ff'}]};updateRadar();render();")
  page.wait_for_function('radarReady.length===2 && radarReady.every(f=>f.tiles.every(q=>q.im.complete&&q.im.naturalWidth))');page.wait_for_function('document.querySelector("#radarcaption").textContent.includes("RainViewer")');assert page.evaluate('drawRadar(0) && radarFrameLabel===when(radarReady[0].time) && drawRadar(950) && radarFrameLabel===when(radarReady[1].time)');print('radar tile loading, attribution and frame switching passed')
- page.evaluate('data.feeds.radar.status="stale";updateRadar()');page.wait_for_function('!document.querySelector("#radarcaption").textContent && !document.querySelector("#legend").classList.contains("radar-on")');print('radar fallback passed');assert not errors;assert page.evaluate('darkMap.status==="ready"');print('Vector basemap and boundary layer remain active; no raster map required');b.close()
+ page.evaluate('data.feeds.radar.status="stale";updateRadar()');page.wait_for_function('!document.querySelector("#radarcaption").textContent && !document.querySelector("#legend").classList.contains("radar-on")');print('radar fallback passed');assert not errors;assert page.evaluate('darkMap.status==="ready"');print('Vector basemap and boundary layer remain active; no raster map required')
+ # A fresh page exercises real HTTP failure/recovery, rather than replacing window.fetch.
+ recovery=b.new_page(viewport={'width':1920,'height':1080})
+ errors2=[];recovery.on('pageerror',lambda e:errors2.append(str(e)))
+ attempts={'coast':0,'boundary':0}
+ def flaky_map(route,key):
+  attempts[key]+=1
+  if attempts[key]==1:route.fulfill(status=503,body='Temporary failure')
+  elif key=='boundary' and os.environ.get('BOUNDARY_FIXTURE'):route.fulfill(status=200,content_type='application/json',body=json.dumps(boundary))
+  else:route.continue_()
+ recovery.route('**/map.json',lambda route:flaky_map(route,'coast'))
+ recovery.route('**/assets/uk-boundaries-2022.json',lambda route:flaky_map(route,'boundary'))
+ recovery.goto(origin+'/broadcast',wait_until='load')
+ recovery.wait_for_function('geo.length>0 && darkMap.status==="ready" && active("weather")',timeout=45000)
+ assert attempts['coast']>=2 and attempts['boundary']>=2,attempts
+ print('Startup map assets recover automatically after HTTP 503',attempts,flush=True)
+ recovery.route('**/api/live',lambda route:route.fulfill(status=503,body='Temporary failure'))
+ recovery.evaluate('poll()')
+ recovery.wait_for_function('connectionDown && !active("weather")')
+ assert 'Connection lost' in recovery.locator('#feedstatus').inner_text()
+ recovery.evaluate('render()')
+ assert 'connection interrupted' in recovery.locator('#ticker').inner_text()
+ recovery.unroute('**/api/live')
+ recovery.evaluate('poll()')
+ recovery.wait_for_function('!connectionDown && active("weather")')
+ assert not errors2,errors2
+ print('HTTP connection loss, stale data, persistent warning and recovery passed',flush=True)
+ b.close()
 httpd.shutdown();httpd.server_close()
