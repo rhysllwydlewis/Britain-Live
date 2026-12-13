@@ -6,6 +6,7 @@ on:
       - '.github/workflows/live-provider-verification.yml'
       - 'checks/live_providers.py'
       - 'server.py'
+      - 'energy.py'
   workflow_dispatch:
 permissions:
   contents: read

@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 parser=argparse.ArgumentParser()
 parser.add_argument('--url',default='http://127.0.0.1:8080')
 parser.add_argument('--out',default='evidence/live')
-parser.add_argument('--seconds',type=int,default=195)
+parser.add_argument('--seconds',type=int,default=270)
 args=parser.parse_args()
 origin=args.url.rstrip('/')
 out=Path(args.out);out.mkdir(parents=True,exist_ok=True)
@@ -51,7 +51,7 @@ def check():
         page.wait_for_timeout(1800)
         report['map']=page.evaluate('darkMap.metadata')
         report['radar_loaded']=False
-        deadline=time.monotonic()+min(max(args.seconds,15),240)
+        deadline=time.monotonic()+min(max(args.seconds,15),330)
         frame_times=[]
         while time.monotonic()<deadline:
             info=page.evaluate("""()=>({scene,changing,focus:!!focus,connectionDown,radar:!!radarFrameLabel,wind:windTrails.size,cloud:cloudHasData,frame:performance.now(),feed:document.getElementById('feedstatus').textContent,overflow:[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>Math.max(0,e.scrollHeight-e.clientHeight))})""")
@@ -62,7 +62,7 @@ def check():
                 page.screenshot(path=str(out/(info['scene']+'.png')))
                 print('Captured natural scene:',info['scene'],flush=True)
             frame_times.append(info['frame'])
-            if len(report['scenes'])==6 and args.seconds<195:break
+            if len(report['scenes'])==7 and args.seconds<250:break
             page.wait_for_timeout(800)
         # Measure the actual browser animation cadence; no artificial time acceleration.
         fps=page.evaluate("""()=>new Promise(resolve=>{let t=[],start=performance.now();function f(n){t.push(n);if(n-start<3000)requestAnimationFrame(f);else resolve({frames:t.length,elapsed:n-start})}requestAnimationFrame(f)})""")
@@ -71,7 +71,7 @@ def check():
         browser.close()
         assert not report['errors'],report['errors']
         assert report['sample_fps']>=25,report['sample_fps']
-        if args.seconds>=180:assert len(report['scenes'])==6,report['scenes']
+        if args.seconds>=250:assert len(report['scenes'])==7,report['scenes']
         if ready['feeds'].get('radar')=='available':assert report['radar_loaded'],'No observed radar frame rendered'
     print(json.dumps(report,indent=2),flush=True)
 

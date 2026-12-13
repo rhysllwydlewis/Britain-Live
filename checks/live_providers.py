@@ -18,7 +18,7 @@ def probe(key,fn):
         result.update(status="available",rows=len(rows),mapped=sum("lat" in r and "lon" in r for r in rows))
         if isinstance(response,dict):
             result["coverage"]=response.get("coverage")
-            if key=="sewage" and any(x["status"]!="available" for x in result["coverage"].values()):
+            if key in ("sewage","powercuts") and any(x["status"]!="available" for x in result["coverage"].values()):
                 result["status"]="partial"
         if key=="weather":
             result["hourlyForecastRows"]=sum(bool(r.get("forecast")) for r in rows)

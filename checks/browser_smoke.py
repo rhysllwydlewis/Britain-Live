@@ -14,6 +14,21 @@ for i,r in enumerate(rows['sewage']):r['company']=list(server.OVERFLOW_PROVIDERS
 for k,r in rows.items():data['feeds'][k]={'rows':r,'status':'available','count':len(r),'source':server.FEEDS[k][3],'fetchedAt':now,'history':[{'value':(server.history_value(k,r) or 0)+({'weather':2.8,'air':4,'flood':1,'quake':1,'sewage':2}.get(k,1))*((11-i)/11)*math.sin(i*.6+len(k)) if k in ('weather','air') else max(0,round((server.history_value(k,r) or 0)+({'flood':2,'quake':1,'sewage':3}.get(k,1))*((11-i)/11)*math.sin(i*.5+len(k)))),'time':(dt.datetime.now(dt.timezone.utc)-dt.timedelta(minutes=(11-i)*15)).isoformat()} for i in range(12)]}
 data['feeds']['sewage']['configuredProviders']=list(server.OVERFLOW_PROVIDERS)
 data['feeds']['sewage']['coverage']={n:{'status':'available','monitors':1,'active':sum(r['status']==1 and r['company']==n for r in rows['sewage'])} for n in server.OVERFLOW_PROVIDERS}
+
+# Labelled energy fixtures use the same normalized schema as production.
+def er(k,rr):data['feeds'][k]={'rows':rr,'status':'available','source':server.FEEDS[k][3],'fetchedAt':now,'history':[]}
+series=[{'id':str(i),'time':(dt.datetime.now(dt.timezone.utc)-dt.timedelta(minutes=(7-i)*30)).isoformat(),'value':30+i/2} for i in range(8)]
+er('energy_demand',series);er('energy_frequency',[{**x,'value':49.95+i*.012} for i,x in enumerate(series)])
+er('energy_forecast',[{**x,'time':(dt.datetime.now(dt.timezone.utc)+dt.timedelta(minutes=i*30)).isoformat()} for i,x in enumerate(series)])
+er('energy_price',[{**x,'value':85+i*7} for i,x in enumerate(series)])
+er('energy_carbon',[{'id':'c','time':now,'value':164,'kind':'forecast'}])
+er('energy_generation',[{'id':n,'time':now,'mw':v} for n,v in [('WIND',14000),('CCGT',11000),('NUCLEAR',3700),('BIOMASS',2200),('NPSHYD',500),('INTFR',400),('INTNED',-200),('INTNSL',100)]])
+er('energy_mix',[{'id':n,'time':now,'value':v} for n,v in [('wind',42),('solar',4),('gas',31),('nuclear',11),('biomass',6),('hydro',2),('imports',4)]])
+er('energy_regions',[{'id':str(i),'name':n,'time':now,'value':v,'lat':lat,'lon':lon} for i,(n,lat,lon,v) in enumerate([('South Wales',51.7,-3.6,270),('North Scotland',57.4,-4.5,20),('London',51.5,-.13,181),('Yorkshire',53.8,-1.1,130),('South East England',51.2,.7,200)])])
+er('energy_notices',[{'id':'testnotice','name':'TEST NOTICE','time':now,'detail':'Test notice only — not live.'}])
+er('powercuts',[{'id':'testcut','name':'Yorkshire','company':'Northern Powergrid','time':now,'customers':123,'lat':53.8,'lon':-1.1,'detail':'Test power cut'}])
+data['feeds']['powercuts']['coverage']={'UK Power Networks':{'status':'available','customers':0,'incidents':0},'Northern Powergrid':{'status':'available','customers':123,'incidents':1}}
+
 out=Path(sys.argv[1]) if len(sys.argv)>1 else Path('preview');out.mkdir(parents=True,exist_ok=True)
 base=Path('public'); script=(base/'app.js').read_text(); dark=(base/'assets/dark-map.js').read_text()
 # Production smoke tests read the committed ONS snapshot. A small explicit fixture is
@@ -67,6 +82,15 @@ with sync_playwright() as p:
  for k in ['overview','weather','flood','quake','air','sewage']:
   if k!='overview':page.evaluate(f'setScene("{k}")');page.wait_for_timeout(1600)
   fits=page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');print(page.evaluate("[...document.querySelectorAll('#detail,#source,.scene,.overview-grid,.overview-card,.citystrip')].map(e=>[e.className,e.id,e.getBoundingClientRect().top,e.getBoundingClientRect().bottom])"));print(k,page.locator('#title').inner_text(),fits);assert fits,k;print('rail sizes',page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>[e.querySelector('h2').textContent,e.scrollHeight,e.clientHeight,e.getBoundingClientRect().bottom])"));assert page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].every(e=>e.scrollHeight<=e.clientHeight+2 && e.getBoundingClientRect().bottom<=document.querySelector('main').getBoundingClientRect().bottom)"), 'left rail clipping';page.screenshot(path=str(out/(k+'.png')))
+ page.evaluate('setScene("energy")');page.wait_for_function('!changing && scene==="energy"')
+ for panel in range(6):
+  page.evaluate(f'energyPanel={panel};started=performance.now()-{panel*12000};render()')
+  page.wait_for_timeout(300)
+  assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom<=document.querySelector("#source").getBoundingClientRect().top'),('energy detail',panel)
+  assert page.evaluate("[...document.querySelectorAll('.railpanel')].every(e=>e.scrollHeight<=e.clientHeight+2 && e.scrollWidth<=e.clientWidth+2)"),('energy rail',panel)
+  page.screenshot(path=str(out/f'energy-{panel}.png'))
+ assert page.evaluate('Energy.cov()===2 && Energy.renew()===54')
+ print('All six energy sub-scenes and actual fixture totals passed',flush=True)
  page.evaluate('setScene("flood")');page.wait_for_function('!changing && scene==="flood"');page.evaluate('started=performance.now()-12000');page.wait_for_function('weatherPhase===1 && target.z===2');assert page.locator('#mapnote').inner_text().startswith('Existing warning area');page.evaluate('started=performance.now()-25000');page.wait_for_function('weatherPhase===2 && target.z<1');print('existing-event map tour and return passed')
  page.evaluate('setScene("quake",{topic:"quake",name:"Example incident",time:new Date().toISOString(),lat:56.7,lon:-4,magnitude:2.1})');page.wait_for_timeout(1700);assert page.locator('#title').inner_text()=='Example incident';assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');page.screenshot(path=str(out/'incident.png'));page.evaluate('started=performance.now()-duration-100');page.wait_for_timeout(850);assert page.locator('#title').inner_text()!='Example incident';print('automatic rotation resumed');
  page.wait_for_function("!changing");page.evaluate('window.fetch=async()=>({ok:true,json:async()=>({...data,feeds:{...data.feeds,weather:{...data.feeds.weather,status:"stale"},weather_grid:{...data.feeds.weather_grid,status:"stale"}}})});data.feeds.weather.status="stale";data.feeds.weather_grid.status="stale";setScene("weather")');page.wait_for_function('!changing && scene==="weather"');assert '—' in page.locator('#summary').inner_text();print('stale data is not displayed as zero');print('errors',errors);assert not errors
