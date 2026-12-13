@@ -8,7 +8,11 @@ now=lambda:dt.datetime.now(UTC).isoformat()
 EA='https://environment.data.gov.uk/flood-monitoring/'
 BGS='https://quakes.bgs.ac.uk/feeds/MhSeismology.xml'
 OVERFLOW='https://services2.arcgis.com/g6o32ZDQ33GpCIu3/arcgis/rest/services/Thames_Water_Storm_Overflow_Activity_%28Production%29_view/FeatureServer/0'
+SCOTTISH_WATER='https://api.scottishwater.co.uk/overflow-event-monitoring/v1/near-real-time'
+SCOTTISH_CACHE={'at':None,'rows':None}
+SCOTTISH_LOCK=threading.Lock()
 OVERFLOW_PROVIDERS={
+ 'Scottish Water':SCOTTISH_WATER,
  'Thames Water':OVERFLOW,
  'Wessex Water':'https://services.arcgis.com/3SZ6e0uCvPROr4mS/arcgis/rest/services/Wessex_Water_Storm_Overflow_Activity/FeatureServer/0',
  'Northumbrian Water':'https://services-eu1.arcgis.com/MSNNjkZ51iVh8yBj/arcgis/rest/services/Northumbrian_Water_Storm_Overflow_Activity_2_view/FeatureServer/0',
@@ -207,7 +211,43 @@ def quakes():
 
 def air():return model(True)
 
+def normalize_scottish_overflow(payload,at=None):
+    at=at or dt.datetime.now(UTC)
+    raw=payload.get('results') if isinstance(payload,dict) else None
+    if not isinstance(raw,list) or not raw:raise ValueError('Scottish Water results missing')
+    out={};recognised=0
+    for row in raw:
+        if not isinstance(row,dict):continue
+        ident=txt(row.get('ASSET_ID'));code=num(row.get('OVERFLOW_STATUS_ID'))
+        if not ident or code not in (13,14,15,16):continue
+        recognised+=1
+        updated=iso(row.get('LAST_TRANSMITTED_DATETIME'))
+        start=iso(row.get('OVERFLOW_START_DATETIME'));end=iso(row.get('OVERFLOW_END_DATETIME'))
+        status={13:1,14:0,15:0,16:None}[code]
+        if status==1 and (not start or end or not timestamp_current(start,365*86400,at)):status=None
+        if not timestamp_current(updated,OVERFLOW_MAX_AGE,at):status=None
+        p=point(row.get('DISCHARGE_OVERFLOW_LOCATION_LATITUDE'),row.get('DISCHARGE_OVERFLOW_LOCATION_LONGITUDE'))
+        item={**p,'id':'Scottish Water:'+ident,'name':txt(row.get('RECEIVING_WATER') or row.get('ASSET_NAME') or ident),'detail':'Scottish Water','company':'Scottish Water','status':status,'time':start if status==1 else end,'updated':updated}
+        previous=out.get(ident)
+        if previous is None or (updated or '',status!=1)>(previous['updated'] or '',previous['status']!=1):out[ident]=item
+    if not recognised or not any(timestamp_current(x['updated'],OVERFLOW_MAX_AGE,at) for x in out.values()):raise ValueError('Scottish Water data missing or overdue')
+    return list(out.values())
+
+def scottish_overflow(url):
+    # Published source refreshes hourly. Cache raw normalized rows for 50 minutes,
+    # but age individual readings independently; never mutate the cached status.
+    with SCOTTISH_LOCK:
+        now_m=time.monotonic()
+        if SCOTTISH_CACHE['at'] is None or now_m-SCOTTISH_CACHE['at']>=3000:
+            rows=normalize_scottish_overflow(js(url))
+            SCOTTISH_CACHE.update(at=time.monotonic(),rows=rows)
+        at=dt.datetime.now(UTC)
+        rows=[{**r,'status':r['status'] if timestamp_current(r['updated'],OVERFLOW_MAX_AGE,at) else None} for r in SCOTTISH_CACHE['rows']]
+        if not any(timestamp_current(r['updated'],OVERFLOW_MAX_AGE,at) for r in rows):raise ValueError('Scottish Water source overdue')
+        return rows
+
 def overflow_company(company,url):
+    if company=='Scottish Water':return scottish_overflow(url)
     out=[]; offset=0; seen_oids=set()
     oid='ObjectId' if company in ('South West Water','Anglian Water') else 'OBJECTID'
     fields=oid+',Id,'+('company,status,statusStart,receivingWaterCourse,lastUpdated,latitude,longitude' if company=='South West Water' else 'Company,Status,StatusStart,ReceivingWaterCourse,LastUpdated,Latitude,Longitude')
@@ -253,7 +293,7 @@ def overflow():
     if not any(v['status']=='available' for v in coverage.values()):raise ValueError('All overflow providers unavailable')
     return {'rows':sorted(rows,key=lambda r:r['id']),'coverage':coverage}
 
-FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(floods,300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream • CC BY 4.0 • indicative EDM • reporting regions only')}
+FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(floods,300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream (CC BY 4.0) and Scottish Water public NRT API • indicative EDM • reporting regions only')}
 
 from energy import create_feeds, source_fresh, SOURCE_MAX_AGE, OUTAGE_MAX_AGE, OPERATORS
 FEEDS.update(create_feeds(js,iso,num,txt,point))

@@ -37,6 +37,12 @@ class OperationsTests(unittest.TestCase):
   fn=extensions.create_feeds(lambda u:{},lambda u:raw,server.rss,server.iso,server.num,server.txt,server.point)['traffic_ni'][0]
   self.assertEqual(fn()[0]['nation'],'Northern Ireland')
   self.assertTrue(fn()[0]['url'].startswith('https://trafficwatchni.com/'))
+ def test_scottish_overflow(self):
+  now=dt.datetime.now(server.UTC);stamp=now.isoformat();old=(now-dt.timedelta(hours=4)).isoformat();start=(now-dt.timedelta(minutes=30)).isoformat()
+  row={'ASSET_ID':'a','ASSET_NAME':'Example','RECEIVING_WATER':'River','OVERFLOW_STATUS_ID':'13','OVERFLOW_START_DATETIME':start,'OVERFLOW_END_DATETIME':'','LAST_TRANSMITTED_DATETIME':stamp,'DISCHARGE_OVERFLOW_LOCATION_LATITUDE':'55.6','DISCHARGE_OVERFLOW_LOCATION_LONGITUDE':'-4.5'}
+  payload={'results':[row,{**row,'ASSET_ID':'b','OVERFLOW_STATUS_ID':'14'},{**row,'ASSET_ID':'c','OVERFLOW_STATUS_ID':'16'},{**row,'ASSET_ID':'d','LAST_TRANSMITTED_DATETIME':old},{**row,'ASSET_ID':'e','OVERFLOW_END_DATETIME':stamp}]}
+  rows=server.normalize_scottish_overflow(payload,now);self.assertEqual([r['status'] for r in rows],[1,0,None,None,None]);self.assertEqual(rows[0]['company'],'Scottish Water');self.assertEqual(rows[0]['name'],'River')
+  with self.assertRaises(ValueError):server.normalize_scottish_overflow({'results':[{**row,'LAST_TRANSMITTED_DATETIME':old}]},now)
  def test_telemetry(self):
   with tempfile.TemporaryDirectory() as d,mock.patch.dict(os.environ,{'DATA_DIR':d,'NO_POLL':'0','DISABLE_CACHE':'0'}):
    operations.started('test');operations.finished('test',True,35,1,2)
