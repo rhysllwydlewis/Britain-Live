@@ -100,6 +100,7 @@ class Tests(unittest.TestCase):
   with mock.patch.object(server,'js',return_value={'items':[{'broken':'shape'}]}),self.assertRaises(ValueError):server.floods()
   row={'id':'a','description':'River','severityLevel':2,'timeRaised':server.now()}
   with mock.patch.object(server,'js',return_value={'items':[row,row]}):self.assertEqual(len(server.floods()),1)
+  with mock.patch.object(server,'js',return_value={'items':[row,{**row,'severityLevel':4}]}):self.assertEqual(server.floods(),[])
  def test_overflow_duplicate_page_rejected(self):
   stamp=server.now()
   raw={'features':[{'attributes':{'OBJECTID':1,'Id':'a','Status':1,'LastUpdated':stamp}}],'exceededTransferLimit':True}
