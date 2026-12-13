@@ -7,6 +7,9 @@ on:
       - '.github/workflows/motion-audit.yml'
       - 'checks/motion_audit.py'
       - 'public/**'
+      - 'server.py'
+      - 'energy.py'
+      - 'Dockerfile'
 permissions:
   contents: read
 jobs:
@@ -27,7 +30,7 @@ jobs:
           set -o pipefail
           mkdir -p evidence
           git rev-parse HEAD > evidence/commit.txt
-          python checks/motion_audit.py --url https://britain-live-production.up.railway.app --seconds 270 2>&1 | tee evidence/motion.txt
+          python checks/motion_audit.py --url https://britain-live-production.up.railway.app --seconds 270 --revision "$GITHUB_SHA" 2>&1 | tee evidence/motion.txt
       - name: Upload frames, contact sheets and per-frame report
         if: always()
         uses: actions/upload-artifact@v4
