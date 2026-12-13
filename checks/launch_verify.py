@@ -51,16 +51,21 @@ def check():
         page.wait_for_timeout(1800)
         report['map']=page.evaluate('darkMap.metadata')
         report['radar_loaded']=False
+        report['energy_panels']=[]
         deadline=time.monotonic()+min(max(args.seconds,15),330)
         frame_times=[]
         while time.monotonic()<deadline:
-            info=page.evaluate("""()=>({scene,changing,focus:!!focus,connectionDown,radar:!!radarFrameLabel,wind:windTrails.size,cloud:cloudHasData,frame:performance.now(),feed:document.getElementById('feedstatus').textContent,overflow:[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>Math.max(0,e.scrollHeight-e.clientHeight))})""")
+            info=page.evaluate("""()=>({scene,energyPanel,changing,focus:!!focus,connectionDown,radar:!!radarFrameLabel,wind:windTrails.size,cloud:cloudHasData,frame:performance.now(),feed:document.getElementById('feedstatus').textContent,overflow:[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>Math.max(0,e.scrollHeight-e.clientHeight))})""")
             if info['radar']:report['radar_loaded']=True
             assert not info['connectionDown'],info
             if not info['changing'] and not info['focus'] and info['scene'] not in report['scenes']:
                 report['scenes'].append(info['scene'])
                 page.screenshot(path=str(out/(info['scene']+'.png')))
                 print('Captured natural scene:',info['scene'],flush=True)
+            if info['scene']=='energy' and not info['changing'] and not info['focus'] and info['energyPanel'] not in report['energy_panels']:
+                report['energy_panels'].append(info['energyPanel'])
+                page.screenshot(path=str(out/('energy-'+str(info['energyPanel'])+'.png')))
+                print('Captured natural energy panel:',info['energyPanel'],flush=True)
             frame_times.append(info['frame'])
             if len(report['scenes'])==7 and args.seconds<250:break
             page.wait_for_timeout(800)
@@ -71,7 +76,9 @@ def check():
         browser.close()
         assert not report['errors'],report['errors']
         assert report['sample_fps']>=25,report['sample_fps']
-        if args.seconds>=250:assert len(report['scenes'])==7,report['scenes']
+        if args.seconds>=265:
+            assert len(report['scenes'])==7,report['scenes']
+            assert len(report['energy_panels'])==6,report['energy_panels']
         if ready['feeds'].get('radar')=='available':assert report['radar_loaded'],'No observed radar frame rendered'
     print(json.dumps(report,indent=2),flush=True)
 

@@ -8,7 +8,7 @@ UKPN='https://ukpowernetworks.opendatasoft.com/api/explore/v2.1/catalog/datasets
 NPG='https://northernpowergrid.opendatasoft.com/api/explore/v2.1/catalog/datasets/live-power-cuts-data'
 OPERATORS=('UK Power Networks','Northern Powergrid')
 FUELS={'BIOMASS','CCGT','COAL','INTELEC','INTEW','INTFR','INTGRNL','INTIFA2','INTIRL','INTNED','INTNEM','INTNSL','INTVKL','NPSHYD','NUCLEAR','OCGT','OIL','OTHER','PS','WIND'}
-REGIONS={1:(57.4,-4.5),2:(55.8,-3.7),3:(54.0,-2.7),4:(55.0,-1.7),5:(53.8,-1.1),6:(53.1,-3.4),7:(51.7,-3.6),8:(52.6,-2.0),9:(52.8,-.8),10:(52.4,1.0),11:(51.5,-.13),12:(51.2,.7),13:(50.7,-3.6),14:(51.3,-1.8)}
+REGIONS={1:(57.4,-4.5),2:(55.8,-3.7),3:(54.0,-2.7),4:(55.0,-1.7),5:(53.8,-1.1),6:(53.1,-3.4),7:(51.7,-3.6),8:(52.6,-2.0),9:(52.8,-.8),10:(52.4,1.0),11:(50.7,-3.6),12:(51.3,-1.8),13:(51.5,-.13),14:(51.2,.7)}
 UTC=dt.timezone.utc
 
 def window(minutes):
@@ -54,14 +54,16 @@ def create_feeds(js,iso,num,txt,point):
         (t,pub),v=max(complete,key=lambda x:x[0])
         return [{'id':f,'name':f,'time':t,'published':pub,'mw':mw} for f,mw in sorted(v.items())]
     def frequency():
-        return series(request(ELEXON,'/system/frequency',window(35)),'frequency','measurementTime',40,140)
+        out=series(request(ELEXON,'/system/frequency',window(35)),'frequency','measurementTime',40,140)
+        if not fresh(out[-1]['time'],10):raise ValueError('Frequency measurements overdue')
+        return out
     def forecast():
         by={}
         for x in records(request(ELEXON,'/forecast/demand/day-ahead')):
             t=iso(x.get('startTime'));pub=iso(x.get('publishTime'));v=num(x.get('nationalDemand'))
             if x.get('boundary') not in ('N',None) or not t or not fresh(pub,1440) or v is None:continue
             age=(dt.datetime.fromisoformat(t)-dt.datetime.now(UTC)).total_seconds()
-            if -1800<=age<=43200 and (t not in by or pub>by[t]['published']):by[t]={'id':t,'time':t,'published':pub,'value':v/1000}
+            if 0<=age<=43200 and (t not in by or pub>by[t]['published']):by[t]={'id':t,'time':t,'published':pub,'value':v/1000}
         if not by:raise ValueError('No current demand forecast')
         return sorted(by.values(),key=lambda x:x['time'])
     def price():

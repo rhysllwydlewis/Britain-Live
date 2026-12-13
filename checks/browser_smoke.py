@@ -180,5 +180,19 @@ with sync_playwright() as p:
  assert recovery.evaluate('suspendedTour.elapsed<7000')
  assert not errors2,errors2
  print('Verified new HTTP report interrupts regional zoom immediately, resumes exact tour, suppresses duplicate and interrupts early scene',flush=True)
+ recovery.evaluate('started=performance.now()-duration-10')
+ recovery.wait_for_function('!changing && !focus && scene==="overview"')
+ stamp3=server.now()
+ cut=dict(id='new-powercut',name='TEST — Yorkshire power cut',company='Northern Powergrid',customers=250,lat=53.8,lon=-1.1,time=stamp3,topic='powercuts',eventId='powercuts:new-powercut:'+stamp3,detectedAt=stamp3)
+ fresh['feeds']['powercuts']['rows'].append({k:v for k,v in cut.items() if k not in ('topic','eventId','detectedAt')})
+ fresh['feeds']['powercuts']['fetchedAt']=stamp3
+ fresh['events']=[cut]
+ recovery.evaluate('poll()')
+ recovery.wait_for_function('!changing && focus?.id==="new-powercut" && scene==="energy"',timeout=5000)
+ assert '250' in recovery.locator('#summary').inner_text()
+ recovery.screenshot(path=str(out/'powercut-interruption.png'))
+ recovery.evaluate('started=performance.now()-duration-10')
+ recovery.wait_for_function('!changing && !focus && scene==="overview"')
+ print('New confirmed power cut interrupts normal rotation and resumes exact previous scene',flush=True)
  b.close()
 httpd.shutdown();httpd.server_close()
