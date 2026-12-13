@@ -36,10 +36,11 @@ jobs:
           set -o pipefail
           mkdir -p evidence
           git rev-parse HEAD | tee evidence/commit.txt
-          git ls-tree -r HEAD public checks server.py test_server.py Dockerfile railway.json > evidence/source-hashes.txt
+          git ls-tree -r HEAD public checks server.py energy.py test_server.py test_energy.py Dockerfile railway.json > evidence/source-hashes.txt
           python -m unittest -v test_server test_energy 2>&1 | tee evidence/backend.txt
           node --check public/app.js
           node --check public/assets/energy.js
+          node --check public/assets/energy-network-areas.js
           node --check public/assets/atmosphere.js
           node --check public/assets/dark-map.js
           node checks/atmosphere_test.js | tee evidence/javascript.txt
