@@ -56,7 +56,16 @@ with urllib.request.urlopen(origin+'/api/broadcast',timeout=10) as response:
  assert compact['monitorTotals']['monitors']==len(rows['sewage'])
  assert len(compact['rows'])==compact['monitorTotals']['active']
  assert compact['monitorTotals']['active']+compact['monitorTotals']['stopped']+compact['monitorTotals']['unknown']==len(rows['sewage'])
-print('Production HTTP routes, MIME types, gzip, compact totals and local assets passed',flush=True)
+with urllib.request.urlopen(urllib.request.Request(origin+'/health',method='HEAD'),timeout=10) as response:
+ assert response.status==200 and response.read()==b''
+with urllib.request.urlopen(origin+'/app.js',timeout=10) as response:
+ assert response.headers['Cache-Control']=='no-cache' and response.headers['X-Content-Type-Options']=='nosniff'
+try:
+ urllib.request.urlopen(origin+'/assets/',timeout=10)
+ raise AssertionError('Directory listing is exposed')
+except urllib.error.HTTPError as e:
+ assert e.code==404
+print('Production HTTP routes, MIME types, gzip, compact totals, cache policy and local assets passed',flush=True)
 with sync_playwright() as p:
  executable=os.environ.get('CHROMIUM_PATH')
  if not executable and Path('/usr/lib/chromium/chromium').exists():executable='/usr/lib/chromium/chromium'
