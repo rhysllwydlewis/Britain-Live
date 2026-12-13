@@ -7,6 +7,11 @@ class OperationsTests(unittest.TestCase):
    with self.assertRaises(ValueError):operations.set_control({'scene':'weather','seconds':301})
    self.assertEqual(operations.set_control({'scene':'weather','seconds':30})['scene'],'weather')
    self.assertIsNone(operations.set_control({'scene':None})['scene'])
+ def test_rotation_mode(self):
+  self.assertEqual(operations.set_control({'mode':'fixed'})['mode'],'fixed')
+  self.assertEqual(operations.set_control({'scene':'weather','seconds':30})['mode'],'fixed')
+  self.assertEqual(operations.set_control({'scene':None,'mode':'adaptive'})['mode'],'adaptive')
+  with self.assertRaises(ValueError):operations.set_control({'mode':'unknown'})
  def test_expiry(self):
   operations.set_control({'scene':'energy','seconds':15})
   with mock.patch.object(operations.time,'time',return_value=operations.CONTROL['until']+1):self.assertIsNone(operations.control()['scene'])

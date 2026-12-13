@@ -11,6 +11,10 @@ Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime de
 
 ![Original design benchmark — illustrative data](renders/clean-dashboard-original.png)
 
+## Broadcast intelligence — V2.1
+
+Ten-category hard cap retained. Availability-aware automatic timing, current-data incident prioritisation, operator holds with major-report override and bounded routine interruptions. See [V2.1 design and verification](docs/INTELLIGENCE-V21.md).
+
 ## Coverage expansion — V2.0
 
 The hard maximum is ten broadcast categories including the overview. Coastal now combines gauge observations and model waves; Transport combines Welsh and Northern Ireland regional notices. See [coverage scope, permissions and remaining blockers](docs/COVERAGE-V20.md).

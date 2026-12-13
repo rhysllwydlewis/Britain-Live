@@ -49,7 +49,7 @@ server.snapshot=lambda: data
 httpd=server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler)
 threading.Thread(target=httpd.serve_forever,daemon=True).start()
 origin='http://127.0.0.1:'+str(httpd.server_address[1])
-for path,kind in [('/broadcast','text/html'),('/ops','text/html'),('/assets/extras.js','javascript'),('/assets/ops.js','javascript'),('/health','application/json'),('/ready','application/json'),('/api/live','application/json'),('/api/broadcast','application/json'),('/assets/atmosphere.js','javascript'),('/assets/energy.js','javascript'),('/assets/energy-network-areas.js','javascript'),('/assets/uk-boundaries-2022.json','application/json'),('/assets/meteocons/rain.svg','image/svg+xml')]:
+for path,kind in [('/broadcast','text/html'),('/ops','text/html'),('/assets/extras.js','javascript'),('/assets/broadcast-policy.js','javascript'),('/assets/ops.js','javascript'),('/health','application/json'),('/ready','application/json'),('/api/live','application/json'),('/api/broadcast','application/json'),('/assets/atmosphere.js','javascript'),('/assets/energy.js','javascript'),('/assets/energy-network-areas.js','javascript'),('/assets/uk-boundaries-2022.json','application/json'),('/assets/meteocons/rain.svg','image/svg+xml')]:
  if path.endswith('uk-boundaries-2022.json') and os.environ.get('BOUNDARY_FIXTURE'):continue
  with urllib.request.urlopen(origin+path,timeout=10) as response:
   assert response.status==200 and kind in response.headers.get('Content-Type',''), (path,response.headers)
@@ -148,7 +148,7 @@ with sync_playwright() as p:
   page.screenshot(path=str(out/(extra+'-second.png')))
  ops=b.new_page(viewport={'width':1440,'height':1000});ops.goto(origin+'/ops');ops.locator('#token').fill(os.environ['OPS_TOKEN']);ops.locator('#auth button').click();ops.wait_for_function('!document.querySelector("#dashboard").hidden');assert ops.locator('#feeds tr').count()>=10;ops.screenshot(path=str(out/'operations.png'));ops.close()
  page.evaluate('setScene("flood")');page.wait_for_function('!changing && scene==="flood"');page.evaluate('started=performance.now()-12000');page.wait_for_function('weatherPhase===1 && target.z===2');assert page.locator('#mapnote').inner_text().startswith('Existing warning area');page.evaluate('started=performance.now()-25000');page.wait_for_function('weatherPhase===2 && target.z<1');print('existing-event map tour and return passed')
- page.evaluate('setScene("quake",{topic:"quake",name:"Example incident",time:new Date().toISOString(),lat:56.7,lon:-4,magnitude:2.1})');page.wait_for_timeout(1700);assert page.locator('#title').inner_text()=='Example incident';assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');page.screenshot(path=str(out/'incident.png'));page.evaluate('started=performance.now()-duration-100');page.wait_for_timeout(850);assert page.locator('#title').inner_text()!='Example incident';print('automatic rotation resumed');
+ page.evaluate('setScene("quake",{...rows("quake")[0],topic:"quake",detectedAt:new Date().toISOString()})');page.wait_for_function('!changing&&focus?.topic==="quake"');assert page.locator('#title').inner_text()=='Example earthquake';assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');page.screenshot(path=str(out/'incident.png'));page.evaluate('started=performance.now()-duration-100');page.wait_for_timeout(850);assert page.locator('#title').inner_text()!='Example earthquake';print('automatic rotation resumed');
  page.wait_for_function("!changing");page.evaluate('window.fetch=async()=>({ok:true,json:async()=>({...data,feeds:{...data.feeds,weather:{...data.feeds.weather,status:"stale"},weather_grid:{...data.feeds.weather_grid,status:"stale"}}})});data.feeds.weather.status="stale";data.feeds.weather_grid.status="stale";setScene("weather")');page.wait_for_function('!changing && scene==="weather"');assert '—' in page.locator('#summary').inner_text();print('stale data is not displayed as zero');print('errors',errors);assert not errors
  # Exercise the actual tile loader using an intercepted PNG, never a live-data claim.
  import struct,zlib
@@ -255,5 +255,29 @@ with sync_playwright() as p:
  recovery.evaluate('started=performance.now()-duration-10')
  recovery.wait_for_function('!changing && !focus && scene==="overview"')
  print('New confirmed power cut interrupts normal rotation and resumes exact previous scene',flush=True)
+ # Check current severity (not the stale event envelope), priority and manual holds through the real scheduler.
+ recovery.evaluate('idx=0;setScene("overview")');recovery.wait_for_function('!changing&&scene==="overview"')
+ stamp4=server.now()
+ urgent={**cut,'id':'urgent-cut','name':'TEST — major power cut','time':stamp4,'eventId':'powercuts:urgent-cut:'+stamp4,'detectedAt':stamp4,'customers':120}
+ routine={**ev,'id':'routine-q','time':stamp4,'eventId':'quake:routine-q:'+stamp4,'detectedAt':stamp4}
+ fresh['feeds']['powercuts']['rows'].append({**urgent,'customers':6000})
+ fresh['feeds']['quake']['rows'].append(routine)
+ fresh['feeds']['powercuts']['fetchedAt']=stamp4;fresh['feeds']['quake']['fetchedAt']=stamp4
+ fresh['control']={'scene':'overview','until':dt.datetime.now(dt.timezone.utc).timestamp()+180,'revision':99,'mode':'adaptive'}
+ fresh['events']=[routine]
+ recovery.evaluate('poll()');recovery.wait_for_function('manualControl?.revision===99&&!polling')
+ assert recovery.evaluate('!focus && queue.some(e=>e.id==="routine-q")')
+ fresh['events']=[routine,urgent];recovery.evaluate('poll()')
+ recovery.wait_for_function('!changing&&focus?.id==="urgent-cut"')
+ assert 'MAJOR REPORT' in recovery.locator('#eyebrow').inner_text()
+ assert '6,000' in recovery.locator('#summary').inner_text()
+ recovery.screenshot(path=str(out/'major-report.png'))
+ recovery.evaluate('started=performance.now()-duration-10')
+ recovery.wait_for_function('!changing&&!focus&&scene==="overview"')
+ assert recovery.evaluate('queue.some(e=>e.id==="routine-q")')
+ fresh['control']={'scene':None,'until':0,'revision':100,'mode':'fixed'}
+ recovery.evaluate('poll()');recovery.wait_for_function('!changing&&focus?.id==="routine-q"')
+ print('Major report uses current provider severity, interrupts operator hold and retains routine report until release',flush=True)
+ assert not errors2,errors2
  b.close()
 httpd.shutdown();httpd.server_close()

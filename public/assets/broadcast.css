@@ -127,3 +127,16 @@ main{grid-template-columns:585px 770px 565px}.left-rail{padding:13px 9px 13px 16
 .right[data-view=overview] .overflow-chart .axis-chart{min-height:100px}
 .right[data-view=overview] .provider-breakdown{gap:3px;padding:3px 0}
 .right[data-view=overview] .provider-breakdown .provider-row{min-height:19px}
+
+/* Preserve both grid charts in full and partial live-data conditions. */
+.right[data-view=energy][data-energy-panel="0"] .energy-line{height:155px;max-height:155px}
+.right[data-view=energy][data-energy-panel="0"] .energy-subtitle{margin:13px 0 6px}
+.right[data-view=energy][data-energy-panel="0"] .energy-range{margin:6px 0 8px}
+.right[data-view=energy][data-energy-panel="0"] .energy-range .energy-stat{padding:7px 9px;gap:3px}
+.scene.compact-detail .energy-line{height:138px;max-height:138px}
+.scene.compact-detail .energy-subtitle{margin:10px 0 5px}
+.scene.compact-detail .energy-range .energy-stat{padding:6px 8px}
+.scene.compact-detail .energy-notice p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.right.major-report .scene{border:2px solid #e9a177;background:linear-gradient(150deg,#322630,#142433 55%)}
+.right.major-report #eyebrow{background:#59372e;padding:6px 10px;border-left:3px solid #f1ae84;color:#ffe2d0}
+.right.major-report .callout{border-left-color:#e9a177}

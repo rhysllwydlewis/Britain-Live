@@ -44,6 +44,8 @@ jobs:
           git rev-parse HEAD | tee evidence/commit.txt
           git ls-tree -r HEAD public checks server.py energy.py test_server.py test_energy.py Dockerfile railway.json > evidence/source-hashes.txt
           python -m unittest -v test_server test_energy test_operations 2>&1 | tee evidence/backend.txt
+          node --check public/assets/broadcast-policy.js
+          node checks/broadcast_policy_test.js
           node --check public/app.js
           node --check public/assets/extras.js
           node --check public/assets/ops.js

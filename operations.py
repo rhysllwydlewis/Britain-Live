@@ -7,7 +7,7 @@ assert len(SCENES)<=MAX_CATEGORIES
 LOCK=threading.RLock()
 START=time.time()
 POLL={}
-CONTROL={'scene':None,'until':0,'revision':0}
+CONTROL={'scene':None,'until':0,'revision':0,'mode':'adaptive'}
 STORAGE_ERROR=False
 
 def authorized(header):
@@ -23,8 +23,13 @@ def set_control(payload):
     scene=payload.get('scene')
     seconds=payload.get('seconds',0)
     if scene is not None and (scene not in SCENES or type(seconds) is not int or not 15<=seconds<=300):raise ValueError('Choose a scene for 15–300 seconds')
+    mode=payload.get('mode')
+    if mode is not None and mode not in ('adaptive','fixed'):raise ValueError('Invalid rotation mode')
+    if 'scene' not in payload and mode is None:raise ValueError('No control change requested')
     with LOCK:
-        CONTROL.update(scene=scene,until=time.time()+seconds if scene else 0,revision=CONTROL['revision']+1)
+        if 'scene' in payload:CONTROL.update(scene=scene,until=time.time()+seconds if scene else 0)
+        if mode is not None:CONTROL['mode']=mode
+        CONTROL['revision']+=1
         return control()
 
 def db():
