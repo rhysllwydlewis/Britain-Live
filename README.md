@@ -1,4 +1,4 @@
-# Britain Live — V1.8 Energy & Power
+# Britain Live — V1.9 Operations & extended coverage
 
 Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime dependency installation; optional external radar tiles are enabled by default. Bundled dark vector basemap with GSHHG coastline and ONS 2022 administrative boundaries. Python 3.12+ standard library; browser Canvas and CSS. Not an official emergency alert service.
 
@@ -11,7 +11,11 @@ Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime de
 
 ![Original design benchmark — illustrative data](renders/clean-dashboard-original.png)
 
-## Current release — V1.8 Energy & Power
+## Current development — V1.9
+
+Ten rotating scenes: the original seven including Energy & Power, plus daily weather outlook, coastal gauge observations and Welsh trunk-road disruption. New private-data [operations control centre](https://britain-live-production.up.railway.app/ops), SQLite polling journal, timed operator scene holds, major-report priority and watchdog. Selected REPD renewable projects are a dated installed-capacity map layer, not live generation. See [implementation, permissions and remaining launch gates](docs/OPERATIONS-V19.md). The earlier whole-repository audit is recorded in [WHOLE-REPO-AUDIT.md](docs/WHOLE-REPO-AUDIT.md). Verify the latest commit before declaring the expanded release ready.
+
+## Previous release — V1.8 Energy & Power
 
 The existing six environmental scenes remain. The seventh scene is a 72-second Energy & Power segment, with six rotating 12-second panels: National grid, Generation mix, Power cuts, International flows, Carbon & prices, and Forecast & notices. Ten independently polled source groups supply real Elexon, Carbon Intensity API and distribution network data; stale or unavailable values are never replaced with invented readings. New confirmed mapped outages affecting at least 100 customers may interrupt the rotation, which resumes afterwards. See [energy sources, coverage and limitations](docs/ENERGY-V18.md).
 

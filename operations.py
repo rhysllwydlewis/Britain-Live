@@ -59,7 +59,7 @@ def report(snapshot):
     with LOCK:
         now=time.time()
         feeds={k:{'status':v['status'],'count':v.get('count'),'fetchedAt':v.get('fetchedAt'),'coverage':v.get('coverage'),**POLL.get(k,{})} for k,v in snapshot['feeds'].items()}
-        history={}
+        history={};journal_ok=not STORAGE_ERROR
         try:
             if os.getenv('NO_POLL')!='1' and os.getenv('DISABLE_CACHE')!='1':
                 con=db()
@@ -67,5 +67,5 @@ def report(snapshot):
                     for k,total,success,avg_ms,partial in con.execute('SELECT feed,COUNT(*),SUM(ok),AVG(ms),SUM(partial) FROM polls WHERE ts>? GROUP BY feed',(now-86400,)):
                         history[k]={'attempts':total,'successful':success,'avgMs':round(avg_ms),'partial':partial}
                 finally:con.close()
-        except (OSError,sqlite3.Error):pass
-        return {'uptimeSeconds':round(now-START),'revision':os.getenv('RAILWAY_GIT_COMMIT_SHA') or os.getenv('BRITAIN_LIVE_REVISION'),'feeds':feeds,'last24h':history,'storage':{'path':os.getenv('DATA_DIR','/tmp/britain-live'),'error':STORAGE_ERROR,'retentionDays':30},'control':control(),'recentEvents':[{k:e.get(k) for k in ('topic','name','detectedAt')} for e in snapshot.get('events',[])][-15:]}
+        except (OSError,sqlite3.Error):journal_ok=False
+        return {'uptimeSeconds':round(now-START),'revision':os.getenv('RAILWAY_GIT_COMMIT_SHA') or os.getenv('BRITAIN_LIVE_REVISION'),'feeds':feeds,'last24h':history,'storage':{'path':os.getenv('DATA_DIR','/tmp/britain-live'),'error':not journal_ok,'retentionDays':30},'control':control(),'recentEvents':[{k:e.get(k) for k in ('topic','name','detectedAt')} for e in snapshot.get('events',[])][-15:]}

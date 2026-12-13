@@ -1,4 +1,6 @@
-# Britain Live — V1.6 launch runbook
+# Britain Live — launch runbook
+
+**Current extension:** See [OPERATIONS-V19.md](OPERATIONS-V19.md) for the ten-scene rotation, private operator access, 30-day journal, source-specific coverage and continuous soak procedure. The V1.6 evidence below is historical. Verify the exact current revision before sign-off.
 
 ## Release scope
 Non-commercial environmental information broadcast. Not an official emergency warning service. All displayed numbers must come from current or clearly labelled historical sources. The map uses bundled GSHHG coastlines and ONS 2022 upper-tier administrative geography; weather model imagery is not satellite observation. Flood warnings are EA/England only; storm overflow reports are for the eight connected companies, not a UK total. Full UK warning and overflow coverage is not a launch claim. No paid API subscriptions or new chargeable hosting provisioned as part of this preparation.
