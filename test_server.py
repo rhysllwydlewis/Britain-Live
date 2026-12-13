@@ -25,6 +25,9 @@ class Tests(unittest.TestCase):
   self.assertIsNone(server.snapshot()['feeds']['flood']['count']);server.store('flood',[]);self.assertEqual(server.snapshot()['feeds']['flood']['count'],0)
  def test_events(self):
   r={'id':'one','name':'test','severity':2,'lat':52,'lon':-3,'time':server.now()};server.store('flood',[r]);self.assertFalse(server.EVENT);server.store('flood',[r,{**r,'id':'two'}]);self.assertEqual(len(server.EVENT),1);server.store('flood',[r,{**r,'id':'two'}]);self.assertEqual(len(server.EVENT),1)
+ def test_quake_display_name(self):
+  self.assertEqual(server.quake_name('UK Earthquake alert : M 1.6 :GYRN GOCH,GWYNEDD, Thu 10 Dec'), 'GYRN GOCH, GWYNEDD')
+  self.assertEqual(server.quake_name('Example earthquake'), 'Example earthquake')
  def test_quake(self):
   xml=b'<rss xmlns:georss="http://www.georss.org/georss"><channel><item><title>Magnitude 2.0 test</title><guid>1</guid><georss:point>52 -3</georss:point></item></channel></rss>'
   with mock.patch.object(server,'fetch',return_value=xml):self.assertEqual(server.quakes()[0]['magnitude'],2)
