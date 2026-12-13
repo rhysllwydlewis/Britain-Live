@@ -67,6 +67,7 @@ with urllib.request.urlopen(urllib.request.Request(origin+'/health',method='HEAD
  assert response.status==200 and response.read()==b''
 with urllib.request.urlopen(origin+'/app.js',timeout=10) as response:
  assert response.headers['Cache-Control']=='no-cache' and response.headers['X-Content-Type-Options']=='nosniff'
+ assert "script-src 'self'" in response.headers['Content-Security-Policy']
 try:
  urllib.request.urlopen(origin+'/assets/',timeout=10)
  raise AssertionError('Directory listing is exposed')

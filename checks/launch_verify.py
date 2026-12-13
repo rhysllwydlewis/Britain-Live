@@ -20,10 +20,11 @@ def check():
     energy_keys=('energy_demand','energy_generation','energy_frequency','energy_forecast','energy_price','energy_notices','energy_carbon','energy_mix','energy_regions','powercuts')
     while True:
         try:
-            ready,_,_=get('/ready')
+            # /health returns the same readiness fields with HTTP 200 even in degraded mode.
+            ready,_,_=get('/health')
             report['latest_readiness']=ready
             if ready.get('ready') and all(ready.get('feeds',{}).get(k)=='available' for k in energy_keys) and not ready.get('partialPowercutProviders'):break
-        except (OSError,ValueError):pass
+        except (OSError,ValueError) as exc:report['readiness_error']=str(exc)[:250]
         if time.monotonic()>deadline:raise RuntimeError('Core and Energy & Power feeds did not all become ready: '+json.dumps(report.get('latest_readiness',{})))
         time.sleep(2)
     live,raw,_=get('/api/live')

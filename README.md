@@ -11,6 +11,10 @@ Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime de
 
 ![Original design benchmark — illustrative data](renders/clean-dashboard-original.png)
 
+## Production readiness — V2.3
+
+Bounded HTTP concurrency, source-aware rate-limit backoff, reduced history write frequency, worker diagnostics, explicit storage durability, stronger browser recovery and restricted browser content policy. See [production acceptance](docs/PRODUCTION-V23.md). The ten-category limit remains in place.
+
 ## Visual presentation — V2.2
 
 Subject-specific context panels for forecast, coastal and transport scenes, a forecast temperature legend, prioritised map labels and clearer incident framing. Ten-category ceiling retained. See [visual review](docs/VISUAL-V22.md).

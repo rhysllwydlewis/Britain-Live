@@ -1,5 +1,5 @@
 """Britain Live: dependency-free data collector and broadcast HTTP service."""
-import concurrent.futures as cf, datetime as dt, email.utils, gzip, html, json, math, os, re, threading, time, urllib.parse as u, urllib.request as req, xml.etree.ElementTree as ET
+import concurrent.futures as cf, random, socket, datetime as dt, email.utils, gzip, html, json, math, os, re, threading, time, urllib.parse as u, urllib.request as req, xml.etree.ElementTree as ET
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
@@ -21,7 +21,8 @@ OVERFLOW_PROVIDERS={
  'Anglian Water':'https://services3.arcgis.com/VCOY1atHWVcDlvlJ/arcgis/rest/services/stream_service_outfall_locations_view/FeatureServer/0',
  'Severn Trent Water':'https://services1.arcgis.com/NO7lTIlnxRMMG9Gw/arcgis/rest/services/Severn_Trent_Water_Storm_Overflow_Activity/FeatureServer/0',
  'Yorkshire Water':'https://services-eu1.arcgis.com/1WqkK5cDKUbF0CkH/arcgis/rest/services/Yorkshire_Water_Storm_Overflow_Activity/FeatureServer/0'}
-CACHE_PATH=Path(os.getenv('DATA_DIR','/tmp/britain-live'))/'history.json'
+CACHE_PATH=Path(os.getenv('DATA_DIR',os.getenv('RAILWAY_VOLUME_MOUNT_PATH','/tmp/britain-live')))/'history.json'
+LAST_PERSIST=-float('inf')
 LOCK=threading.RLock(); STATE={}; HISTORY={}; EVENT=[]; SEEN={}; STOP=threading.Event()
 
 def fetch(url):
@@ -298,7 +299,7 @@ FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid 
 from energy import create_feeds, source_fresh, SOURCE_MAX_AGE, OUTAGE_MAX_AGE, OPERATORS
 FEEDS.update(create_feeds(js,iso,num,txt,point))
 from extensions import create_feeds as create_extensions
-from operations import authorized, control, set_control, report as ops_report, started as ops_started, finished as ops_finished
+from operations import authorized, control, set_control, report as ops_report, started as ops_started, finished as ops_finished, scheduled as ops_scheduled, worker_health
 FEEDS.update(create_extensions(js,fetch,rss,iso,num,txt,point))
 
 if os.getenv('ENABLE_RAINVIEWER','1')=='1':
@@ -369,9 +370,12 @@ def store(k,rows):
         h=HISTORY.setdefault(k,[]); h.append({'time':now(),'value':history_value(k,rows)}); del h[:-288]
         persist()
 
-def persist():
-    # Optional Railway volume; atomic replacement avoids half-written files on restart.
+def persist(force=False):
+    # Bound synchronous file writes even when multiple feeds finish together.
+    global LAST_PERSIST
     if os.getenv('NO_POLL')=='1' or os.getenv('DISABLE_CACHE')=='1':return
+    if not force and time.monotonic()-LAST_PERSIST<60:return
+    LAST_PERSIST=time.monotonic()
     try:
         CACHE_PATH.parent.mkdir(parents=True,exist_ok=True)
         tmp=CACHE_PATH.with_suffix('.tmp')
@@ -395,6 +399,16 @@ def restore():
 def retry_delay(interval,failures):
     return min(interval,60*2**min(max(0,failures-1),5))
 
+def rate_limit_delay(interval,failures,retry=None,at=None):
+    # Without a Retry-After header, successive 429s increase the cooldown.
+    delay=max(interval,min(21600,interval*2**min(max(failures-1,0),6)))
+    if retry:
+        try:seconds=int(retry)
+        except (ValueError,TypeError):
+            stamp=iso(retry);seconds=(dt.datetime.fromisoformat(stamp)-(at or dt.datetime.now(UTC))).total_seconds() if stamp else 0
+        delay=max(delay,min(86400,seconds))
+    return delay
+
 def worker(k):
     fn,interval,_,source=FEEDS[k]
     failures=0
@@ -413,25 +427,22 @@ def worker(k):
             ops_finished(k,False,round((time.monotonic()-began)*1000))
             with LOCK:STATE.setdefault(k,{'rows':None,'fetchedAt':None,'source':source})['error']=str(e)[:160]
             print(k,'feed error:',str(e),flush=True)
-            # Rate limits retain the normal polling interval. Transient errors recover sooner.
-            if getattr(e,'code',None)!=429:delay=retry_delay(interval,failures)
-            else:
-                retry=(getattr(e,'headers',None) or {}).get('Retry-After')
-                if retry:
-                    try:delay=max(interval,min(86400,int(retry)))
-                    except (ValueError,TypeError):
-                        stamp=iso(retry)
-                        if stamp:delay=max(interval,min(86400,(dt.datetime.fromisoformat(stamp)-dt.datetime.now(UTC)).total_seconds()))
+            if getattr(e,'code',None)==429:
+                delay=rate_limit_delay(interval,failures,(getattr(e,'headers',None) or {}).get('Retry-After'))
+            else:delay=retry_delay(interval,failures)
+        # Spread simultaneous provider retries; never shorten upstream cooldown.
+        delay+=random.uniform(0,min(30,delay*.05))
+        ops_scheduled(k,delay)
         STOP.wait(delay)
+
 
 def snapshot():
     with LOCK:
-        result={}
+        result={}; at=dt.datetime.now(UTC)
         for k,(_,_,ttl,source) in FEEDS.items():
-            d=STATE.get(k,{'rows':None,'fetchedAt':None,'error':None,'source':source}); stamp=d.get('fetchedAt'); age=(dt.datetime.now(UTC)-dt.datetime.fromisoformat(stamp)).total_seconds() if stamp else None
+            d=STATE.get(k,{'rows':None,'fetchedAt':None,'error':None,'source':source}); stamp=d.get('fetchedAt'); age=(at-dt.datetime.fromisoformat(stamp)).total_seconds() if stamp else None
             status='pending' if not stamp and not d.get('error') else 'unavailable' if not stamp else 'stale' if d.get('error') or age>ttl else 'available'
             # A recent HTTP response does not make an old source observation current.
-            at=dt.datetime.now(UTC)
             if status=='available' and k in MODEL_MAX_AGE:
                 d={**d,'rows':[r for r in d['rows'] or [] if timestamp_current(r.get('time'),MODEL_MAX_AGE[k],at)]}
                 if not d['rows']:status='stale'
@@ -483,7 +494,7 @@ def snapshot():
                 d={**d,'coverage':coverage,'rows':[r for r in d['rows'] if r.get('company') in reporting] if d.get('rows') is not None else None}
                 if status=='available' and not reporting:status='stale'
             result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':snapshot_history,'count':count(k,d['rows']) if d.get('rows') is not None and (k not in ('powercuts','sewage','weather','weather_grid','air','radar') or status=='available') else None}
-        return {'generatedAt':now(),'feeds':result,'events':[e for e in EVENT if (dt.datetime.now(UTC)-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
+        return {'generatedAt':now(),'feeds':result,'events':[e for e in EVENT if (at-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
 
 def broadcast_snapshot(snap):
     # OBS needs active coordinates and exact totals, not thousands of inactive site records.
@@ -500,6 +511,44 @@ def broadcast_snapshot(snap):
         feeds['sewage']=f
     return {**snap,'feeds':feeds,'control':control()}
 
+# Short-lived shared snapshot bounds repeated expiry scans and serialization work
+# for concurrent OBS/browser/health requests. Direct snapshot() remains uncached.
+API_LOCK=threading.Lock()
+API_CACHE={'at':-float('inf'),'snapshot':None}
+def api_snapshot():
+    if os.getenv('NO_POLL')=='1' or os.getenv('DISABLE_CACHE')=='1':return snapshot()
+    with API_LOCK:
+        t=time.monotonic()
+        if API_CACHE['snapshot'] is None or t-API_CACHE['at']>=1:
+            API_CACHE.update(at=t,snapshot=snapshot())
+        return API_CACHE['snapshot']
+
+class BoundedHTTPServer(ThreadingHTTPServer):
+    daemon_threads=True
+    request_queue_size=64
+    def __init__(self,*args,**kwargs):
+        self.slots=threading.BoundedSemaphore(48)
+        super().__init__(*args,**kwargs)
+    def get_request(self):
+        sock,addr=super().get_request()
+        sock.settimeout(15)
+        return sock,addr
+    def process_request(self,request,client_address):
+        if not self.slots.acquire(blocking=False):
+            try:
+                request.settimeout(.2)
+                request.sendall(b'HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\nRetry-After: 3\r\n\r\n')
+            except OSError:pass
+            self.shutdown_request(request)
+            return
+        try:super().process_request(request,client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+    def process_request_thread(self,request,client_address):
+        try:super().process_request_thread(request,client_address)
+        finally:self.slots.release()
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self,*args,**kwargs):super().__init__(*args,directory=str(ROOT/'public'),**kwargs)
     def list_directory(self,path):
@@ -512,6 +561,9 @@ class Handler(SimpleHTTPRequestHandler):
         if u.urlsplit(self.path).path.endswith(('.html','.js','.css')) or u.urlsplit(self.path).path in ('/','/broadcast'):
             self.send_header('Cache-Control','no-cache')
         self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Referrer-Policy','no-referrer')
+        self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=()')
+        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tilecache.rainviewer.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'")
         super().end_headers()
     def ops_json(self,data,status=200):
         b=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
@@ -522,6 +574,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         if u.urlsplit(self.path).path!='/api/ops/control':self.ops_json({'error':'Not found'},404);return
         if not authorized(self.headers.get('Authorization')):self.ops_json({'error':'Unauthorized'},401);return
+        if self.headers.get('Content-Type','').split(';',1)[0].strip().lower()!='application/json':
+            self.ops_json({'error':'Expected application/json'},415);return
         try:
             size=int(self.headers.get('Content-Length','0'))
             if not 1<=size<=1024:raise ValueError('Invalid request length')
@@ -533,15 +587,15 @@ class Handler(SimpleHTTPRequestHandler):
         p=u.urlsplit(self.path).path
         if p=='/api/ops':
             if not authorized(self.headers.get('Authorization')):self.ops_json({'error':'Unauthorized'},401);return
-            self.ops_json(ops_report(snapshot()));return
+            self.ops_json(ops_report(api_snapshot()));return
         if p=='/ops':self.path='/ops.html';p='/ops.html'
         if p in ('/api/live','/api/broadcast','/health','/ready'):
-            snap=snapshot()
+            snap=api_snapshot()
             statuses={k:v['status'] for k,v in snap['feeds'].items()}
             core=('weather','weather_grid','flood','quake','air','sewage')
             ready=all(statuses.get(k)=='available' for k in core)
             partial=[k for k,v in snap['feeds'].get('sewage',{}).get('coverage',{}).items() if v.get('status')!='available']
-            data=snap if p=='/api/live' else broadcast_snapshot(snap) if p=='/api/broadcast' else {'ok':True if p=='/health' else ready,'ready':ready,'revision':os.getenv('RAILWAY_GIT_COMMIT_SHA') or os.getenv('BRITAIN_LIVE_REVISION'),'feeds':statuses,'partialOverflowProviders':partial,'partialPowercutProviders':[k for k,v in snap['feeds'].get('powercuts',{}).get('coverage',{}).items() if v.get('status')!='available']}
+            data=snap if p=='/api/live' else broadcast_snapshot(snap) if p=='/api/broadcast' else {'ok':True if p=='/health' else ready,'ready':ready,'revision':os.getenv('RAILWAY_GIT_COMMIT_SHA') or os.getenv('BRITAIN_LIVE_REVISION'),'feeds':statuses,'partialOverflowProviders':partial,'workers':worker_health(),'partialPowercutProviders':[k for k,v in snap['feeds'].get('powercuts',{}).get('coverage',{}).items() if v.get('status')!='available']}
             b=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
             def accepts_gzip():
                 for token in self.headers.get('Accept-Encoding','').split(','):
@@ -570,6 +624,8 @@ if __name__=='__main__':
     if os.getenv('NO_POLL')!='1':
         restore()
         for k in FEEDS:threading.Thread(target=worker,args=(k,),daemon=True).start()
-    server=ThreadingHTTPServer(('0.0.0.0',int(os.getenv('PORT','8080'))),Handler);print('Britain Live listening',server.server_address,flush=True)
+    server=BoundedHTTPServer(('0.0.0.0',int(os.getenv('PORT','8080'))),Handler);print('Britain Live listening',server.server_address,flush=True)
     try:server.serve_forever()
-    finally:STOP.set();server.server_close()
+    finally:
+        STOP.set();server.server_close()
+        with LOCK:persist(force=True)

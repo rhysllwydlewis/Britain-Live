@@ -2,6 +2,8 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY server.py energy.py extensions.py operations.py ./
 COPY public ./public
+RUN groupadd -r britain && useradd -r -g britain -d /app -s /usr/sbin/nologin britain && mkdir -p /tmp/britain-live && chown britain:britain /tmp/britain-live
+USER britain
 ENV PYTHONUNBUFFERED=1 PORT=8080
 EXPOSE 8080
 CMD ["python", "server.py"]

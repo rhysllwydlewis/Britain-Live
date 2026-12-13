@@ -9,6 +9,8 @@ START=time.time()
 POLL={}
 CONTROL={'scene':None,'until':0,'revision':0,'mode':'adaptive'}
 STORAGE_ERROR=False
+JOURNAL_LOCK=threading.Lock()
+LAST_PRUNE={}
 
 def authorized(header):
     token=os.getenv('OPS_TOKEN','')
@@ -33,16 +35,25 @@ def set_control(payload):
         return control()
 
 def db():
-    root=Path(os.getenv('DATA_DIR','/tmp/britain-live'))
+    root=Path(os.getenv('DATA_DIR',os.getenv('RAILWAY_VOLUME_MOUNT_PATH','/tmp/britain-live')))
     root.mkdir(parents=True,exist_ok=True)
     con=sqlite3.connect(root/'operations.sqlite3',timeout=3)
     con.execute('PRAGMA journal_mode=WAL')
+    con.execute('PRAGMA synchronous=NORMAL')
     con.execute('CREATE TABLE IF NOT EXISTS polls (ts REAL NOT NULL, feed TEXT NOT NULL, ok INTEGER NOT NULL, ms INTEGER NOT NULL, rows INTEGER, value REAL, partial INTEGER NOT NULL DEFAULT 0)')
     con.execute('CREATE INDEX IF NOT EXISTS polls_ts ON polls(ts)')
     return con
 
 def started(key):
     with LOCK:POLL.setdefault(key,{}).update(inFlight=True,startedAt=time.time())
+
+def scheduled(key,delay):
+    with LOCK:POLL.setdefault(key,{}).update(nextAttemptAt=time.time()+delay)
+
+def worker_health():
+    with LOCK:
+        at=time.time()
+        return {'tracked':len(POLL),'slow':[k for k,v in POLL.items() if v.get('inFlight') and at-v.get('startedAt',at)>180],'overdue':[k for k,v in POLL.items() if not v.get('inFlight') and v.get('nextAttemptAt') is not None and at-v['nextAttemptAt']>120]}
 
 def finished(key,ok,ms,rows=None,value=None,partial=False):
     global STORAGE_ERROR
@@ -51,13 +62,17 @@ def finished(key,ok,ms,rows=None,value=None,partial=False):
     with LOCK:
         previous=POLL.get(key,{})
         POLL[key]={**previous,'inFlight':False,'lastAttempt':at,'lastSuccess':at if ok else previous.get('lastSuccess'),'elapsedMs':ms,'failures':0 if ok else previous.get('failures',0)+1}
-        if os.getenv('NO_POLL')=='1' or os.getenv('DISABLE_CACHE')=='1':return
+    if os.getenv('NO_POLL')=='1' or os.getenv('DISABLE_CACHE')=='1':return
+    with JOURNAL_LOCK:
         try:
             con=db()
             try:
                 with con:
                     con.execute('INSERT INTO polls VALUES (?,?,?,?,?,?,?)',(at,key,int(ok),ms,rows,value,int(partial)))
-                    con.execute('DELETE FROM polls WHERE ts<?',(at-30*86400,))
+                    root=str(Path(os.getenv('DATA_DIR',os.getenv('RAILWAY_VOLUME_MOUNT_PATH','/tmp/britain-live'))).resolve())
+                    if at-LAST_PRUNE.get(root,0)>3600:
+                        con.execute('DELETE FROM polls WHERE ts<?',(at-30*86400,))
+                        LAST_PRUNE.clear();LAST_PRUNE[root]=at
             finally:con.close()
             STORAGE_ERROR=False
         except (OSError,sqlite3.Error):STORAGE_ERROR=True
@@ -75,4 +90,4 @@ def report(snapshot):
                         history[k]={'attempts':total,'successful':success,'avgMs':round(avg_ms),'partial':partial}
                 finally:con.close()
         except (OSError,sqlite3.Error):journal_ok=False
-        return {'uptimeSeconds':round(now-START),'revision':os.getenv('RAILWAY_GIT_COMMIT_SHA') or os.getenv('BRITAIN_LIVE_REVISION'),'feeds':feeds,'last24h':history,'storage':{'path':os.getenv('DATA_DIR','/tmp/britain-live'),'error':not journal_ok,'retentionDays':30},'control':control(),'recentEvents':[{k:e.get(k) for k in ('topic','name','detectedAt')} for e in snapshot.get('events',[])][-15:]}
+        return {'uptimeSeconds':round(now-START),'revision':os.getenv('RAILWAY_GIT_COMMIT_SHA') or os.getenv('BRITAIN_LIVE_REVISION'),'feeds':feeds,'last24h':history,'workers':worker_health(),'storage':{'path':os.getenv('DATA_DIR',os.getenv('RAILWAY_VOLUME_MOUNT_PATH','/tmp/britain-live')),'persistentMount':bool(os.getenv('RAILWAY_VOLUME_MOUNT_PATH')),'error':not journal_ok,'retentionDays':30},'control':control(),'recentEvents':[{k:e.get(k) for k in ('topic','name','detectedAt')} for e in snapshot.get('events',[])][-15:]}

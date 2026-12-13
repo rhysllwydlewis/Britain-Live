@@ -48,6 +48,16 @@ class OperationsTests(unittest.TestCase):
   payload={'results':[row,{**row,'ASSET_ID':'b','OVERFLOW_STATUS_ID':'14'},{**row,'ASSET_ID':'c','OVERFLOW_STATUS_ID':'16'},{**row,'ASSET_ID':'d','LAST_TRANSMITTED_DATETIME':old},{**row,'ASSET_ID':'e','OVERFLOW_END_DATETIME':stamp}]}
   rows=server.normalize_scottish_overflow(payload,now);self.assertEqual([r['status'] for r in rows],[1,0,None,None,None]);self.assertEqual(rows[0]['company'],'Scottish Water');self.assertEqual(rows[0]['name'],'River')
   with self.assertRaises(ValueError):server.normalize_scottish_overflow({'results':[{**row,'LAST_TRANSMITTED_DATETIME':old}]},now)
+ def test_rate_limit_backoff_and_worker_health(self):
+  self.assertEqual(server.rate_limit_delay(900,1),900)
+  self.assertEqual(server.rate_limit_delay(900,3),3600)
+  self.assertEqual(server.rate_limit_delay(900,1,'7200'),7200)
+  with mock.patch.object(operations,'POLL',{}):
+   operations.started('slow')
+   operations.POLL['slow']['startedAt']-=200
+   operations.scheduled('due',-180)
+   h=operations.worker_health()
+   self.assertIn('slow',h['slow']);self.assertIn('due',h['overdue'])
  def test_telemetry(self):
   with tempfile.TemporaryDirectory() as d,mock.patch.dict(os.environ,{'DATA_DIR':d,'NO_POLL':'0','DISABLE_CACHE':'0'}):
    operations.started('test');operations.finished('test',True,35,1,2)
