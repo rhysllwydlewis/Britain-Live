@@ -9,3 +9,5 @@ The prior V1.9 real deployed motion audit (49178838542) recorded all ten scenes 
 Acceptance: matching-commit browser evidence and real live-motion audit, followed by sustained soak and actual OBS/YouTube validation. No assertion threshold has been relaxed.
 
 A report that crosses a major threshold after its initial detection is eligible for a one-time escalation, even if its original start time is old. Restart baselines and recovered providers do not replay major incidents. The live launch capture now honours its requested 370-second observation window instead of an outdated 330-second cap.
+
+Escalation detection includes previously below-interruption-threshold records, e.g. a flood alert becoming a severe warning. Queue expiry is rechecked once per second rather than scanning every incident and its provider rows every animation frame; the selected incident is validated again before presentation.

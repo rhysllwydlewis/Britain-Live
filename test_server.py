@@ -131,5 +131,10 @@ class Tests(unittest.TestCase):
   server.store('flood',[r])
   server.store('flood',[{**r,'severity':1}])
   self.assertEqual(len(server.EVENT),1)
+ def test_old_alert_can_escalate_to_major(self):
+  import datetime as dt
+  r={'id':'old-flood','time':(dt.datetime.now(server.UTC)-dt.timedelta(days=1)).isoformat(),'lat':52.1,'lon':-1.2,'severity':3}
+  server.store('flood',[r]);server.store('flood',[{**r,'severity':1}])
+  self.assertEqual(len(server.EVENT),1);self.assertTrue(server.EVENT[0]['escalated'])
 
 if __name__=='__main__':unittest.main()

@@ -68,7 +68,7 @@ function setScene(k,event=null,resume=null){if(changing)return;changing=true;$('
  render();$('scene').classList.remove('fade');changing=false;
  },180)}
 const major=BroadcastPolicy.major;
-let manualControl=null,incidentChain=0,normalBlockedUntil=0,activeHoldRevision=null;
+let manualControl=null,incidentChain=0,normalBlockedUntil=0,activeHoldRevision=null,queueCheckedAt=-Infinity;
 function sceneOnline(k){
  if(k==='energy')return Energy.keys.some(active);
  if(k==='coastal')return active('coastal')||active('marine');
@@ -93,9 +93,10 @@ function scheduleRotation(t){
  const elapsed=t-started,held=holding();
  // The queue is reconciled at poll time, and again before any interruption.
  if(queue.length&&(!focus||elapsed>=duration||!major(focus))){
-  queue=BroadcastPolicy.ordered(queue,feed);
+  // Polling already reconciles the queue; periodic revalidation expires it even without a new response.
+  if(t-queueCheckedAt>=1000){queue=BroadcastPolicy.ordered(queue,feed);queueCheckedAt=t;}
   const e=BroadcastPolicy.select(queue,{focus,elapsed,limit:duration,held,chain:incidentChain,normalBlocked:t<normalBlockedUntil});
-  if(e){queue=queue.filter(x=>x.eventId!==e.eventId);interruptTour(e,t);return;}
+  if(e){queue=queue.filter(x=>x.eventId!==e.eventId);const live=BroadcastPolicy.refresh(e,feed(e.topic));if(live){interruptTour(live,t);return;}}
  }
  if(focus){
   if(elapsed>=duration){if(incidentChain>=2&&queue.length)normalBlockedUntil=t+12000;resumeTour();}

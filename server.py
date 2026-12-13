@@ -351,7 +351,7 @@ def store(k,rows):
         # Baseline major incidents are recorded without replaying them at startup.
         majors={token_for(r)+':major' for r in candidates if major_report(k,r)}
         if old is not None and not previous.get('error') and timestamp_current(previous.get('fetchedAt'),FEEDS[k][2]):
-            before={token_for(r):r for r in event_candidates(k,previous.get('rows') or [])}
+            before={token_for(r):r for r in previous.get('rows') or []} if k in ('flood','quake','powercuts') else {}
             for r in candidates:
                 token=token_for(r)
                 escalation=token in before and not major_report(k,before[token]) and major_report(k,r) and token+':major' not in old
