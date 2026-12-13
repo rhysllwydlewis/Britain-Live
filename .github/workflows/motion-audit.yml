@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/motion-audit.yml'
       - 'checks/motion_audit.py'
+      - 'public/**'
 permissions:
   contents: read
 jobs:
