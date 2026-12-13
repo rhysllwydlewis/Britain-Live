@@ -20,3 +20,5 @@ Baseline V2.2 (5df014f) completed browser integration 49180683287; actual fixtur
 All new work stays inside the ten existing categories. No new paid service or external data source.
 
 Soak tool records exact deployed revision, browser reloads/crashes, completed frame rates, frame gaps, heap medians, per-feed unavailable sample counts, all scenes/energy panels and clipping sampled every second. Captures first failure. Automatic 12-minute check runs when this soak workflow is updated on main; manual runs up to 5 hours are supported; 24–72-hour target-host run remains mandatory. Provider unavailability is recorded separately from renderer failures. No short run certifies 24-hour reliability.
+
+The initial CSP-enabled browser run revealed that Playwright's wait_for_function internally uses page-world eval. The test harness now polls through DevTools page.evaluate without bypassing CSP or enabling unsafe-eval in production.

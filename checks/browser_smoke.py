@@ -2,6 +2,7 @@
 from pathlib import Path
 import json,sys,datetime as dt, threading, math, os, mimetypes, base64
 from playwright.sync_api import sync_playwright
+from browser_wait import wait_for
 sys.path.insert(0,str(Path.cwd()));import server
 now=server.now(); data={'feeds':{},'events':[]}
 def rain(lat,lon):return max(0,3.7*math.exp(-((lon-(-6+(lat-53)*.75))/1.5)**2)*math.exp(-((lat-54.5)/5)**2)-.12)
@@ -93,9 +94,9 @@ with sync_playwright() as p:
  if os.environ.get('BOUNDARY_FIXTURE'):page.route('**/assets/uk-boundaries-2022.json',lambda route:route.fulfill(status=200,content_type='application/json',body=json.dumps(boundary)))
  page.goto(origin+'/broadcast',wait_until='load');page.wait_for_timeout(1100)
  page.evaluate("document.querySelector('.brand small').textContent='TEST DATA — NOT LIVE'" if not os.environ.get('BOUNDARY_FIXTURE') else "document.querySelector('.brand small').textContent='TEST DATA / PARTIAL BOUNDARY FIXTURE'")
- page.wait_for_function('darkMap.status==="ready"');assert page.evaluate('darkMap.metadata.countyArcs>0 && darkMap.metadata.nationArcs>0');assert 'ONS' in page.locator('footer .mapcredit').inner_text();assert page.locator('.map .mapcredit').count()==0;assert page.locator('.map-legend #radarcaption').count()==1
+ wait_for(page,'darkMap.status==="ready"');assert page.evaluate('darkMap.metadata.countyArcs>0 && darkMap.metadata.nationArcs>0');assert 'ONS' in page.locator('footer .mapcredit').inner_text();assert page.locator('.map .mapcredit').count()==0;assert page.locator('.map-legend #radarcaption').count()==1
  if not os.environ.get('BOUNDARY_FIXTURE'): assert page.evaluate('JSON.stringify(darkMap.metadata.counts)===JSON.stringify({E:152,N:11,S:32,W:22}) || ["E","N","S","W"].every((k,i)=>darkMap.metadata.counts[k]===[152,11,32,22][i])');
- assert page.evaluate('geo.length>0');page.wait_for_function('windTrails.size>20');assert page.evaluate('windTrails.sampleCount>0');assert page.locator(".forecast-strip>div").count()==6;assert page.locator('symbol#bl-weather').count()==1;assert page.locator('.forecast-strip img.forecast-icon').count()==6;page.wait_for_function("[...document.querySelectorAll('.forecast-strip img')].every(im=>im.complete&&im.naturalWidth>0)");assert page.evaluate("BritainAtmosphere.weatherIconName(0,0)==='clear-night' && BritainAtmosphere.weatherIconName(2,0)==='partly-cloudy-night'");assert page.evaluate('cloudHasData');page.wait_for_function('markerCache.size>0 && [...markerCache.values()].every(im=>im.complete&&im.naturalWidth>0)');assert page.locator('#legend .legend-symbol').count()==5;assert page.locator('.railcount use[href=\"#bl-warning\"]').count()==3;
+ assert page.evaluate('geo.length>0');wait_for(page,'windTrails.size>20');assert page.evaluate('windTrails.sampleCount>0');assert page.locator(".forecast-strip>div").count()==6;assert page.locator('symbol#bl-weather').count()==1;assert page.locator('.forecast-strip img.forecast-icon').count()==6;wait_for(page,"[...document.querySelectorAll('.forecast-strip img')].every(im=>im.complete&&im.naturalWidth>0)");assert page.evaluate("BritainAtmosphere.weatherIconName(0,0)==='clear-night' && BritainAtmosphere.weatherIconName(2,0)==='partly-cloudy-night'");assert page.evaluate('cloudHasData');wait_for(page,'markerCache.size>0 && [...markerCache.values()].every(im=>im.complete&&im.naturalWidth>0)');assert page.locator('#legend .legend-symbol').count()==5;assert page.locator('.railcount use[href=\"#bl-warning\"]').count()==3;
  # Check actual pixels of the animated weather strip, not merely loaded image URLs.
  icon=page.locator('.forecast-strip img').first
  assert icon.get_attribute('src').endswith('/rain.svg')
@@ -110,7 +111,7 @@ with sync_playwright() as p:
   if k!='overview':page.evaluate(f'setScene("{k}")');page.wait_for_timeout(1600)
   fits=page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');print(page.evaluate("[...document.querySelectorAll('#detail,#source,.scene,.overview-grid,.overview-card,.citystrip')].map(e=>[e.className,e.id,e.getBoundingClientRect().top,e.getBoundingClientRect().bottom])"));print(k,page.locator('#title').inner_text(),fits);assert fits,k;print('rail sizes',page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>[e.querySelector('h2').textContent,e.scrollHeight,e.clientHeight,e.getBoundingClientRect().bottom])"));assert page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].every(e=>e.scrollHeight<=e.clientHeight+2 && e.getBoundingClientRect().bottom<=document.querySelector('main').getBoundingClientRect().bottom)"), 'left rail clipping';page.screenshot(path=str(out/(k+'.png')))
  assert page.evaluate('topics.length<=10 && new Set(topics).size===topics.length')
- page.evaluate('setScene("energy")');page.wait_for_function('!changing && scene==="energy"')
+ page.evaluate('setScene("energy")');wait_for(page,'!changing && scene==="energy"')
  for panel in range(6):
   page.evaluate(f'energyPanel={panel};started=performance.now()-{panel*12000};render()')
   page.wait_for_timeout(300)
@@ -141,26 +142,26 @@ with sync_playwright() as p:
  page.evaluate('data.feeds.powercuts.status="available";render()')
  print('All six energy sub-scenes and actual fixture totals passed',flush=True)
  for extra in ('outlook','coastal','traffic'):
-  page.evaluate('k=>setScene(k)',extra);page.wait_for_function('k=>!changing&&scene===k',arg=extra)
+  page.evaluate('k=>setScene(k)',extra);wait_for(page,'k=>!changing&&scene===k',arg=extra)
   assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom<=document.querySelector("#source").getBoundingClientRect().top+2'),extra
   assert page.evaluate('document.querySelectorAll(".context-rail").length===3 && [...document.querySelectorAll(".context-rail")].every(e=>e.scrollHeight<=e.clientHeight+2 && e.scrollWidth<=e.clientWidth+2)'),('extended rail',extra)
   page.screenshot(path=str(out/(extra+'.png')))
-  page.evaluate('started=performance.now()-15000');page.wait_for_function('weatherPhase===1')
+  page.evaluate('started=performance.now()-15000');wait_for(page,'weatherPhase===1')
   assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2'),extra
   assert page.evaluate('[...document.querySelectorAll(".context-rail")].every(e=>e.scrollHeight<=e.clientHeight+2 && e.scrollWidth<=e.clientWidth+2)'),('extended rail second phase',extra)
   page.screenshot(path=str(out/(extra+'-second.png')))
- ops=b.new_page(viewport={'width':1440,'height':1000});ops.goto(origin+'/ops');ops.locator('#token').fill(os.environ['OPS_TOKEN']);ops.locator('#auth button').click();ops.wait_for_function('!document.querySelector("#dashboard").hidden');assert ops.locator('#feeds tr').count()>=10;ops.screenshot(path=str(out/'operations.png'));ops.close()
- page.evaluate('setScene("flood")');page.wait_for_function('!changing && scene==="flood"');page.evaluate('started=performance.now()-12000');page.wait_for_function('weatherPhase===1 && target.z===2');assert page.locator('#mapnote').inner_text().startswith('Existing warning area');page.evaluate('started=performance.now()-25000');page.wait_for_function('weatherPhase===2 && target.z<1');print('existing-event map tour and return passed')
- page.evaluate('setScene("quake",{...rows("quake")[0],topic:"quake",detectedAt:new Date().toISOString()})');page.wait_for_function('!changing&&focus?.topic==="quake"');assert page.locator('#title').inner_text()=='Example earthquake';assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');page.screenshot(path=str(out/'incident.png'));page.evaluate('started=performance.now()-duration-100');page.wait_for_timeout(850);assert page.locator('#title').inner_text()!='Example earthquake';print('automatic rotation resumed');
- page.wait_for_function("!changing");page.evaluate('window.fetch=async()=>({ok:true,json:async()=>({...data,feeds:{...data.feeds,weather:{...data.feeds.weather,status:"stale"},weather_grid:{...data.feeds.weather_grid,status:"stale"}}})});data.feeds.weather.status="stale";data.feeds.weather_grid.status="stale";setScene("weather")');page.wait_for_function('!changing && scene==="weather"');assert '—' in page.locator('#summary').inner_text();print('stale data is not displayed as zero');print('errors',errors);assert not errors
+ ops=b.new_page(viewport={'width':1440,'height':1000});ops.goto(origin+'/ops');ops.locator('#token').fill(os.environ['OPS_TOKEN']);ops.locator('#auth button').click();wait_for(ops,'!document.querySelector("#dashboard").hidden');assert ops.locator('#feeds tr').count()>=10;ops.screenshot(path=str(out/'operations.png'));ops.close()
+ page.evaluate('setScene("flood")');wait_for(page,'!changing && scene==="flood"');page.evaluate('started=performance.now()-12000');wait_for(page,'weatherPhase===1 && target.z===2');assert page.locator('#mapnote').inner_text().startswith('Existing warning area');page.evaluate('started=performance.now()-25000');wait_for(page,'weatherPhase===2 && target.z<1');print('existing-event map tour and return passed')
+ page.evaluate('setScene("quake",{...rows("quake")[0],topic:"quake",detectedAt:new Date().toISOString()})');wait_for(page,'!changing&&focus?.topic==="quake"');assert page.locator('#title').inner_text()=='Example earthquake';assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');page.screenshot(path=str(out/'incident.png'));page.evaluate('started=performance.now()-duration-100');page.wait_for_timeout(850);assert page.locator('#title').inner_text()!='Example earthquake';print('automatic rotation resumed');
+ wait_for(page,"!changing");page.evaluate('window.fetch=async()=>({ok:true,json:async()=>({...data,feeds:{...data.feeds,weather:{...data.feeds.weather,status:"stale"},weather_grid:{...data.feeds.weather_grid,status:"stale"}}})});data.feeds.weather.status="stale";data.feeds.weather_grid.status="stale";setScene("weather")');wait_for(page,'!changing && scene==="weather"');assert '—' in page.locator('#summary').inner_text();print('stale data is not displayed as zero');print('errors',errors);assert not errors
  # Exercise the actual tile loader using an intercepted PNG, never a live-data claim.
  import struct,zlib
  def chunk(k,d):return struct.pack('>I',len(d))+k+d+struct.pack('>I',zlib.crc32(k+d)&0xffffffff)
  png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',1,1,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(b'\x00\x00\x66\xff\x80'))+chunk(b'IEND',b'')
  page.route('https://tilecache.rainviewer.com/**',lambda route:route.fulfill(status=200,content_type='image/png',body=png))
  page.evaluate("data.feeds.weather.status='available';data.feeds.weather_grid.status='available';data.feeds.radar={status:'available',rows:[{id:'1',time:new Date(Date.now()-600000).toISOString(),path:'/v2/radar/a7e66569eefb'},{id:'2',time:new Date(Date.now()-300000).toISOString(),path:'/v2/radar/319bd4ad46ff'}]};updateRadar();render();")
- page.wait_for_function('radarReady.length===2 && radarReady.every(f=>f.tiles.every(q=>q.im.complete&&q.im.naturalWidth))');page.wait_for_function('document.querySelector("#radarcaption").textContent.includes("RainViewer")');assert page.evaluate('drawRadar(0) && radarFrameLabel===when(radarReady[0].time) && drawRadar(950) && radarFrameLabel===when(radarReady[1].time)');print('radar tile loading, attribution and frame switching passed')
- page.evaluate('data.feeds.radar.status="stale";updateRadar()');page.wait_for_function('!document.querySelector("#radarcaption").textContent && !document.querySelector("#legend").classList.contains("radar-on")');print('radar fallback passed');assert not errors;assert page.evaluate('darkMap.status==="ready"');print('Vector basemap and boundary layer remain active; no raster map required')
+ wait_for(page,'radarReady.length===2 && radarReady.every(f=>f.tiles.every(q=>q.im.complete&&q.im.naturalWidth))');wait_for(page,'document.querySelector("#radarcaption").textContent.includes("RainViewer")');assert page.evaluate('drawRadar(0) && radarFrameLabel===when(radarReady[0].time) && drawRadar(950) && radarFrameLabel===when(radarReady[1].time)');print('radar tile loading, attribution and frame switching passed')
+ page.evaluate('data.feeds.radar.status="stale";updateRadar()');wait_for(page,'!document.querySelector("#radarcaption").textContent && !document.querySelector("#legend").classList.contains("radar-on")');print('radar fallback passed');assert not errors;assert page.evaluate('darkMap.status==="ready"');print('Vector basemap and boundary layer remain active; no raster map required')
  # A fresh page exercises real HTTP failure/recovery, rather than replacing window.fetch.
  recovery=b.new_page(viewport={'width':1920,'height':1080})
  errors2=[];recovery.on('pageerror',lambda e:errors2.append(str(e)))
@@ -173,14 +174,14 @@ with sync_playwright() as p:
  recovery.route('**/map.json',lambda route:flaky_map(route,'coast'))
  recovery.route('**/assets/uk-boundaries-2022.json',lambda route:flaky_map(route,'boundary'))
  recovery.goto(origin+'/broadcast',wait_until='load')
- recovery.wait_for_function('geo.length>0 && darkMap.status==="ready" && active("weather")',timeout=45000)
+ wait_for(recovery,'geo.length>0 && darkMap.status==="ready" && active("weather")',timeout=45000)
  assert attempts['coast']>=2 and attempts['boundary']>=2,attempts
  print('Startup map assets recover automatically after HTTP 503',attempts,flush=True)
  # Rotation deliberately continues during a map outage, so explicitly return to
  # the overview before checking its provider breakdown.
- recovery.wait_for_function('!changing')
+ wait_for(recovery,'!changing')
  recovery.evaluate('idx=0;setScene("overview")')
- recovery.wait_for_function('!changing && scene==="overview"')
+ wait_for(recovery,'!changing && scene==="overview"')
  recovery.evaluate("data.feeds.sewage.history=[];render()")
  assert recovery.locator('.provider-row').count()==len(server.OVERFLOW_PROVIDERS)
  recovery.evaluate("data.feeds.sewage.status='stale';render()")
@@ -193,20 +194,20 @@ with sync_playwright() as p:
  print('Empty history graphs and routine ticker label suppressed',flush=True)
  recovery.route('**/api/broadcast',lambda route:route.fulfill(status=503,body='Temporary failure'))
  recovery.evaluate('poll()')
- recovery.wait_for_function('connectionDown && !active("weather")')
+ wait_for(recovery,'connectionDown && !active("weather")')
  assert 'Connection lost' in recovery.locator('#feedstatus').inner_text()
  recovery.evaluate('render()')
  assert 'connection interrupted' in recovery.locator('#ticker').inner_text()
  recovery.unroute('**/api/broadcast')
  recovery.evaluate('poll()')
- recovery.wait_for_function('!connectionDown && active("weather")')
+ wait_for(recovery,'!connectionDown && active("weather")')
  assert not errors2,errors2
  print('HTTP connection loss, stale data, persistent warning and recovery passed',flush=True)
  # Test the real event queue and polling path. Inject only provider fixtures.
  recovery.evaluate('idx=1;setScene("weather")')
- recovery.wait_for_function('!changing && scene==="weather"')
+ wait_for(recovery,'!changing && scene==="weather"')
  recovery.evaluate('started=performance.now()-12000')
- recovery.wait_for_function('weatherPhase===1 && target.z>1.25')
+ wait_for(recovery,'weatherPhase===1 && target.z>1.25')
  tour=recovery.evaluate('()=>({scene,idx,phase:weatherPhase,target:{...target},name:regionalName})')
  # A fresh report arrives via the actual compact HTTP route while zooming.
  import copy
@@ -218,12 +219,12 @@ with sync_playwright() as p:
  fresh['events']=[ev]
  recovery.route('**/api/broadcast',lambda route:route.fulfill(status=200,content_type='application/json',body=json.dumps(fresh)))
  recovery.evaluate('poll()')
- recovery.wait_for_function('!changing && focus?.eventId==="quake:new-motion-q:"+focus.time',timeout=3500)
+ wait_for(recovery,'!changing && focus?.eventId==="quake:new-motion-q:"+focus.time',timeout=3500)
  assert recovery.evaluate('suspendedTour.phase===1 && suspendedTour.scene==="weather"')
  assert recovery.evaluate('target.z===2.7')
  recovery.screenshot(path=str(out/'regional-interruption.png'))
  recovery.evaluate('started=performance.now()-duration-10')
- recovery.wait_for_function('!changing && !focus && scene==="weather"')
+ wait_for(recovery,'!changing && !focus && scene==="weather"')
  resumed=recovery.evaluate('()=>({scene,idx,phase:weatherPhase,target:{...target},name:regionalName})')
  assert resumed==tour,(tour,resumed)
  recovery.screenshot(path=str(out/'regional-resumed.png'))
@@ -233,33 +234,33 @@ with sync_playwright() as p:
  assert recovery.evaluate('!focus && queue.length===0')
  # Verify immediate interruption even in the first seven seconds of a scene.
  recovery.evaluate('idx=0;setScene("overview")')
- recovery.wait_for_function('!changing && scene==="overview"')
+ wait_for(recovery,'!changing && scene==="overview"')
  stamp2=server.now()
  ev2={**ev,'id':'new-motion-q-2','name':'TEST — second seismic report','time':stamp2,'eventId':'quake:new-motion-q-2:'+stamp2,'detectedAt':stamp2}
  fresh['feeds']['quake']['rows'].append({k:v for k,v in ev2.items() if k not in ('topic','eventId','detectedAt')})
  fresh['feeds']['quake']['fetchedAt']=stamp2
  fresh['events']=[ev,ev2]
  recovery.evaluate('poll()')
- recovery.wait_for_function('!changing && focus?.id==="new-motion-q-2"',timeout=3500)
+ wait_for(recovery,'!changing && focus?.id==="new-motion-q-2"',timeout=3500)
  assert recovery.evaluate('suspendedTour.elapsed<7000')
  assert not errors2,errors2
  print('Verified new HTTP report interrupts regional zoom immediately, resumes exact tour, suppresses duplicate and interrupts early scene',flush=True)
  recovery.evaluate('started=performance.now()-duration-10')
- recovery.wait_for_function('!changing && !focus && scene==="overview"')
+ wait_for(recovery,'!changing && !focus && scene==="overview"')
  stamp3=server.now()
  cut=dict(id='new-powercut',name='TEST — Yorkshire power cut',company='Northern Powergrid',customers=250,lat=53.8,lon=-1.1,time=stamp3,topic='powercuts',eventId='powercuts:new-powercut:'+stamp3,detectedAt=stamp3)
  fresh['feeds']['powercuts']['rows'].append({k:v for k,v in cut.items() if k not in ('topic','eventId','detectedAt')})
  fresh['feeds']['powercuts']['fetchedAt']=stamp3
  fresh['events']=[cut]
  recovery.evaluate('poll()')
- recovery.wait_for_function('!changing && focus?.id==="new-powercut" && scene==="energy"',timeout=5000)
+ wait_for(recovery,'!changing && focus?.id==="new-powercut" && scene==="energy"',timeout=5000)
  assert '250' in recovery.locator('#summary').inner_text()
  recovery.screenshot(path=str(out/'powercut-interruption.png'))
  recovery.evaluate('started=performance.now()-duration-10')
- recovery.wait_for_function('!changing && !focus && scene==="overview"')
+ wait_for(recovery,'!changing && !focus && scene==="overview"')
  print('New confirmed power cut interrupts normal rotation and resumes exact previous scene',flush=True)
  # Check current severity (not the stale event envelope), priority and manual holds through the real scheduler.
- recovery.evaluate('idx=0;setScene("overview")');recovery.wait_for_function('!changing&&scene==="overview"')
+ recovery.evaluate('idx=0;setScene("overview")');wait_for(recovery,'!changing&&scene==="overview"')
  stamp4=server.now()
  urgent={**cut,'id':'urgent-cut','name':'TEST — major power cut','time':stamp4,'eventId':'powercuts:urgent-cut:'+stamp4,'detectedAt':stamp4,'customers':120}
  routine={**ev,'id':'routine-q','time':stamp4,'eventId':'quake:routine-q:'+stamp4,'detectedAt':stamp4}
@@ -268,25 +269,25 @@ with sync_playwright() as p:
  fresh['feeds']['powercuts']['fetchedAt']=stamp4;fresh['feeds']['quake']['fetchedAt']=stamp4
  fresh['control']={'scene':'overview','until':dt.datetime.now(dt.timezone.utc).timestamp()+180,'revision':99,'mode':'adaptive'}
  fresh['events']=[routine]
- recovery.evaluate('poll()');recovery.wait_for_function('manualControl?.revision===99&&!polling')
+ recovery.evaluate('poll()');wait_for(recovery,'manualControl?.revision===99&&!polling')
  assert recovery.evaluate('!focus && queue.some(e=>e.id==="routine-q")')
  fresh['events']=[routine,urgent];recovery.evaluate('poll()')
- recovery.wait_for_function('!changing&&focus?.id==="urgent-cut"')
+ wait_for(recovery,'!changing&&focus?.id==="urgent-cut"')
  assert 'MAJOR REPORT' in recovery.locator('#eyebrow').inner_text()
  assert '6,000' in recovery.locator('#summary').inner_text()
  recovery.screenshot(path=str(out/'major-report.png'))
  recovery.evaluate('started=performance.now()-duration-10')
- recovery.wait_for_function('!changing&&!focus&&scene==="overview"')
+ wait_for(recovery,'!changing&&!focus&&scene==="overview"')
  assert recovery.evaluate('queue.some(e=>e.id==="routine-q")')
  fresh['control']={'scene':None,'until':0,'revision':100,'mode':'fixed'}
- recovery.evaluate('poll()');recovery.wait_for_function('!changing&&focus?.id==="routine-q"')
+ recovery.evaluate('poll()');wait_for(recovery,'!changing&&focus?.id==="routine-q"')
  print('Major report uses current provider severity, interrupts operator hold and retains routine report until release',flush=True)
  assert not errors2,errors2
  # Deliberate single-frame failure must recover without page reload.
  before=recovery.evaluate('framesRendered')
  recovery.evaluate("""()=>{const original=darkMap.draw;darkMap.draw=(...args)=>{darkMap.draw=original;throw Error('Injected one-frame failure');};}""")
- recovery.wait_for_function('renderFailures===1')
- recovery.wait_for_function('n=>renderFailures===0&&framesRendered>n',arg=before,timeout=8000)
+ wait_for(recovery,'renderFailures===1')
+ wait_for(recovery,'n=>renderFailures===0&&framesRendered>n',arg=before,timeout=8000)
  assert recovery.evaluate('performance.now()-lastGoodFrame<2000')
  print('Completed-frame watchdog and bounded render retry recover without reloading',flush=True)
  b.close()

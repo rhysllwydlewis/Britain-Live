@@ -3,6 +3,7 @@ import argparse,json,time,urllib.request,statistics
 from pathlib import Path
 from collections import deque
 from playwright.sync_api import sync_playwright
+from browser_wait import wait_for
 
 p=argparse.ArgumentParser()
 p.add_argument('--url',default='https://britain-live-production.up.railway.app')
@@ -40,7 +41,7 @@ with sync_playwright() as pw,pw.chromium.launch(args=['--no-sandbox','--enable-p
   loads+=1
  page.on('pageerror',error);page.on('crash',crash);page.on('load',load)
  page.goto(origin+'/broadcast',wait_until='load',timeout=60000)
- page.wait_for_function('typeof scene!=="undefined" && geo.length>0 && framesRendered>0',timeout=90000)
+ wait_for(page,'typeof scene!=="undefined" && geo.length>0 && framesRendered>0',timeout=90000)
  # One-second lightweight observations, independent of 15-second HTTP checks.
  page.evaluate("""()=>{window.__soak={seen:{},panels:{},maxGap:0,frames:0,last:performance.now(),clipped:0,errors:0};const s=window.__soak;
  const tick=t=>{s.maxGap=Math.max(s.maxGap,t-s.last);s.last=t;s.frames++;requestAnimationFrame(tick);};requestAnimationFrame(tick);

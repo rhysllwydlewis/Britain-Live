@@ -2,6 +2,7 @@
 import argparse,json,os,time,urllib.request,urllib.error,gzip,statistics
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from browser_wait import wait_for
 
 parser=argparse.ArgumentParser()
 parser.add_argument('--url',default='http://127.0.0.1:8080')
@@ -59,8 +60,8 @@ def check():
         page=browser.new_page(viewport={'width':1920,'height':1080})
         page.on('pageerror',lambda e:report['errors'].append(str(e)))
         page.goto(origin+'/broadcast',wait_until='load',timeout=60000)
-        page.wait_for_function('geo.length>0 && darkMap.status==="ready" && active("weather") && active("weather_grid")',timeout=60000)
-        page.wait_for_function('windTrails.size>20 && cloudHasData',timeout=30000)
+        wait_for(page,'geo.length>0 && darkMap.status==="ready" && active("weather") && active("weather_grid")',timeout=60000)
+        wait_for(page,'windTrails.size>20 && cloudHasData',timeout=30000)
         page.wait_for_timeout(1800)
         report['map']=page.evaluate('darkMap.metadata')
         report['radar_loaded']=False

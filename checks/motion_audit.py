@@ -6,6 +6,7 @@ import argparse, json, math, os, time, urllib.request
 from pathlib import Path
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
+from browser_wait import wait_for
 
 p=argparse.ArgumentParser()
 p.add_argument('--url',required=True)
@@ -82,7 +83,7 @@ try:
     page.on('pageerror',lambda e:report['browser_errors'].append(str(e)))
     page.on('response',lambda r:report['failed_assets'].append({'url':r.url,'status':r.status}) if r.status>=400 and args.url.rstrip('/') in r.url and '/assets/' in r.url else None)
     page.goto(args.url.rstrip('/')+'/broadcast',wait_until='load',timeout=60000)
-    page.wait_for_function('typeof darkMap!=="undefined" && darkMap.status==="ready" && geo.length>0 && active("weather")',timeout=60000)
+    wait_for(page,'typeof darkMap!=="undefined" && darkMap.status==="ready" && geo.length>0 && active("weather")',timeout=60000)
     report['release']=page.locator('meta[name="britain-live-release"]').get_attribute('content')
     assert report['release']=='2.3-production',report['release']
     # Start as close to the beginning of the natural overview as possible.
