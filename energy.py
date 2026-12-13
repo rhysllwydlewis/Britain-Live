@@ -150,17 +150,17 @@ def create_feeds(js,iso,num,txt,point):
                 if status is None:continue
                 closed=not 2<=status<=7
                 t=iso(x.get('loggedtime'));updated=stamp;area=txt(x.get('area'));p={'lat':x.get('lat'),'lon':x.get('lng')};etr=iso(x.get('estimatedtimetillresolution'))
-            if not i:continue
+            if not i or (name=='UK Power Networks' and not status and n is None):continue
             recognised+=1
             # Zero confirmed customers and explicit restoration supersede active rows.
             # Missing counts do not certify zero customers; retain a known/unknown state.
             off=not closed and n is not None and n>0
-            rank=(updated or '',not off,n if off else 0)
+            rank=(updated or '',2 if closed or n==0 else 1 if off else 0,n if off else 0)
             old=groups.get(i)
             if old is not None and rank<=old[0]:continue
             item=None
             if off:
-                if not t or not updated or n!=int(n) or n>100000000:raise ValueError('Malformed active outage')
+                if not t or not updated or n!=int(n):raise ValueError('Malformed active outage')
                 if dt.datetime.fromisoformat(t)<=now+dt.timedelta(seconds=120):
                     coord=point(p.get('lat'),p.get('lon')) if isinstance(p,dict) else {}
                     item={'id':name+':'+i,'name':area or name,'company':name,'customers':int(n),'time':t,'updated':updated,'etr':etr,'detail':name}
