@@ -42,7 +42,9 @@ def check():
         assert compact['feeds'][key]['rows']==live['feeds'][key]['rows'] or compact['feeds'][key]['fetchedAt']!=live['feeds'][key]['fetchedAt'],('Energy payload changed unexpectedly',key)
     report['energy_feed_status']={key:compact['feeds'][key]['status'] for key in energy_keys}
     report['powercut_coverage']=compact['feeds']['powercuts'].get('coverage',{})
-    assert report['powercut_coverage'] and all(v['status']=='available' for v in report['powercut_coverage'].values()),report['powercut_coverage']
+    assert set(report['powercut_coverage'])=={'UK Power Networks','Northern Powergrid'},report['powercut_coverage']
+    assert all(v['status']=='available' for v in report['powercut_coverage'].values()),report['powercut_coverage']
+    assert sum(v['customers'] for v in report['powercut_coverage'].values())==sum(x['customers'] for x in compact['feeds']['powercuts']['rows']),report['powercut_coverage']
     report['broadcast_bytes_compressed']=wire
     report['monitor_totals']=totals
     print('Compact OBS payload:',wire,'bytes, exact full-data totals:',totals,flush=True)
@@ -64,9 +66,12 @@ def check():
         deadline=time.monotonic()+min(max(args.seconds,15),330)
         frame_times=[]
         while time.monotonic()<deadline:
-            info=page.evaluate("""()=>({scene,energyPanel,changing,focus:!!focus,connectionDown,radar:!!radarFrameLabel,wind:windTrails.size,cloud:cloudHasData,frame:performance.now(),feed:document.getElementById('feedstatus').textContent,overflow:[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>Math.max(0,e.scrollHeight-e.clientHeight))})""")
+            info=page.evaluate("""()=>({scene,energyPanel,changing,focus:!!focus,connectionDown,radar:!!radarFrameLabel,wind:windTrails.size,cloud:cloudHasData,frame:performance.now(),feed:document.getElementById('feedstatus').textContent,overflow:[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>Math.max(0,e.scrollHeight-e.clientHeight,e.scrollWidth-e.clientWidth)),detailFits:document.querySelector('#detail').getBoundingClientRect().bottom<=document.querySelector('#source').getBoundingClientRect().top+2})""")
             if info['radar']:report['radar_loaded']=True
             assert not info['connectionDown'],info
+            if not info['changing'] and info['scene']=='energy':
+                assert max(info['overflow'],default=0)<=2,('Energy rail clipping',info)
+                assert info['detailFits'],('Energy detail clipping',info)
             if not info['changing'] and not info['focus'] and info['scene'] not in report['scenes']:
                 report['scenes'].append(info['scene'])
                 page.screenshot(path=str(out/(info['scene']+'.png')))
