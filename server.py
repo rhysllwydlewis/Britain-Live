@@ -1,5 +1,5 @@
 """Britain Live: dependency-free data collector and broadcast HTTP service."""
-import concurrent.futures as cf, random, socket, datetime as dt, email.utils, gzip, html, json, math, os, re, threading, time, urllib.parse as u, urllib.request as req, xml.etree.ElementTree as ET
+import concurrent.futures as cf, random, datetime as dt, email.utils, gzip, html, json, math, os, re, threading, time, urllib.parse as u, urllib.request as req, xml.etree.ElementTree as ET
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
@@ -493,7 +493,7 @@ def snapshot():
                 if reporting!={n for n,v in d.get('coverage',{}).items() if v.get('status')=='available'}:snapshot_history=[]
                 d={**d,'coverage':coverage,'rows':[r for r in d['rows'] if r.get('company') in reporting] if d.get('rows') is not None else None}
                 if status=='available' and not reporting:status='stale'
-            result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':snapshot_history,'count':count(k,d['rows']) if d.get('rows') is not None and (k not in ('powercuts','sewage','weather','weather_grid','air','radar') or status=='available') else None}
+            result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':snapshot_history,'count':count(k,d['rows']) if d.get('rows') is not None and (k not in ('powercuts','sewage','weather','weather_grid','air','radar','coastal','marine') or status=='available') else None}
         return {'generatedAt':now(),'feeds':result,'events':[e for e in EVENT if (at-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
 
 def broadcast_snapshot(snap):

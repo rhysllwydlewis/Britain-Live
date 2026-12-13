@@ -282,5 +282,12 @@ with sync_playwright() as p:
  recovery.evaluate('poll()');recovery.wait_for_function('!changing&&focus?.id==="routine-q"')
  print('Major report uses current provider severity, interrupts operator hold and retains routine report until release',flush=True)
  assert not errors2,errors2
+ # Deliberate single-frame failure must recover without page reload.
+ before=recovery.evaluate('framesRendered')
+ recovery.evaluate("""()=>{const original=darkMap.draw;darkMap.draw=(...args)=>{darkMap.draw=original;throw Error('Injected one-frame failure');};}""")
+ recovery.wait_for_function('renderFailures===1')
+ recovery.wait_for_function('n=>renderFailures===0&&framesRendered>n',arg=before,timeout=8000)
+ assert recovery.evaluate('performance.now()-lastGoodFrame<2000')
+ print('Completed-frame watchdog and bounded render retry recover without reloading',flush=True)
  b.close()
 httpd.shutdown();httpd.server_close()
