@@ -117,3 +117,13 @@ main{grid-template-columns:585px 770px 565px}.left-rail{padding:13px 9px 13px 16
 
 /* Nine reporting companies must fit the same broadcast-safe provider panel. */
 .right[data-view=sewage] .tr{min-height:29px}.provider-breakdown .provider-row{min-height:21px}
+
+/* 9 companies: two rows, readable attribution and chart minimum within safe area. */
+.right[data-view=overview] .company-strip{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px 5px;margin-top:6px}
+.right[data-view=overview] .company-strip>div{min-width:0;padding:3px 4px}
+.right[data-view=overview] .company-strip span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;line-height:1.2}
+.right[data-view=overview] .company-strip b{font-size:17px;line-height:1.15}
+.right[data-view=overview] .overflow-chart{min-height:125px}
+.right[data-view=overview] .overflow-chart .axis-chart{min-height:100px}
+.right[data-view=overview] .provider-breakdown{gap:3px;padding:3px 0}
+.right[data-view=overview] .provider-breakdown .provider-row{min-height:19px}
