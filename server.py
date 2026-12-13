@@ -245,6 +245,9 @@ FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid 
 
 from energy import create_feeds, source_fresh, SOURCE_MAX_AGE, OUTAGE_MAX_AGE, OPERATORS
 FEEDS.update(create_feeds(js,iso,num,txt,point))
+from extensions import create_feeds as create_extensions
+from operations import authorized, control, set_control, report as ops_report, started as ops_started, finished as ops_finished
+FEEDS.update(create_extensions(js,fetch,rss,iso,num,txt,point))
 
 if os.getenv('ENABLE_RAINVIEWER','1')=='1':
     FEEDS['radar']=(radar,600,1800,'Weather data by RainViewer · https://www.rainviewer.com/ · past radar frames')
@@ -330,11 +333,17 @@ def worker(k):
     failures=0
     while not STOP.is_set():
         delay=interval
+        began=time.monotonic()
+        ops_started(k)
         try:
-            store(k,fn())
+            response=fn()
+            store(k,response)
+            rr=response['rows'] if isinstance(response,dict) else response
+            ops_finished(k,True,round((time.monotonic()-began)*1000),len(rr),history_value(k,rr),isinstance(response,dict) and any(v.get('status')!='available' for v in response.get('coverage',{}).values()))
             failures=0
         except Exception as e:
             failures+=1
+            ops_finished(k,False,round((time.monotonic()-began)*1000))
             with LOCK:STATE.setdefault(k,{'rows':None,'fetchedAt':None,'source':source})['error']=str(e)[:160]
             print(k,'feed error:',str(e),flush=True)
             # Rate limits retain the normal polling interval. Transient errors recover sooner.
@@ -358,6 +367,9 @@ def snapshot():
             at=dt.datetime.now(UTC)
             if status=='available' and k in MODEL_MAX_AGE:
                 d={**d,'rows':[r for r in d['rows'] or [] if timestamp_current(r.get('time'),MODEL_MAX_AGE[k],at)]}
+                if not d['rows']:status='stale'
+            if status=='available' and k=='coastal':
+                d={**d,'rows':[r for r in d['rows'] or [] if timestamp_current(r.get('time'),7200,at)]}
                 if not d['rows']:status='stale'
             if status=='available' and k=='radar':
                 d={**d,'rows':[r for r in d['rows'] or [] if timestamp_current(r.get('time'),9000,at,120)]}
@@ -419,7 +431,7 @@ def broadcast_snapshot(snap):
             f['latestReportAt']=max((r['time'] for r in rows if r.get('time')),default=None)
             f['rows']=active_rows
         feeds['sewage']=f
-    return {**snap,'feeds':feeds}
+    return {**snap,'feeds':feeds,'control':control()}
 
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self,*args,**kwargs):super().__init__(*args,directory=str(ROOT/'public'),**kwargs)
@@ -434,8 +446,28 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header('Cache-Control','no-cache')
         self.send_header('X-Content-Type-Options','nosniff')
         super().end_headers()
+    def ops_json(self,data,status=200):
+        b=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
+        self.send_response(status);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(b)));self.end_headers()
+        if self.command!='HEAD':
+            try:self.wfile.write(b)
+            except (BrokenPipeError,ConnectionResetError):pass
+    def do_POST(self):
+        if u.urlsplit(self.path).path!='/api/ops/control':self.ops_json({'error':'Not found'},404);return
+        if not authorized(self.headers.get('Authorization')):self.ops_json({'error':'Unauthorized'},401);return
+        try:
+            size=int(self.headers.get('Content-Length','0'))
+            if not 1<=size<=1024:raise ValueError('Invalid request length')
+            self.connection.settimeout(5)
+            data=json.loads(self.rfile.read(size))
+            self.ops_json(set_control(data))
+        except (ValueError,OSError):self.ops_json({'error':'Invalid control request'},400)
     def do_GET(self):
         p=u.urlsplit(self.path).path
+        if p=='/api/ops':
+            if not authorized(self.headers.get('Authorization')):self.ops_json({'error':'Unauthorized'},401);return
+            self.ops_json(ops_report(snapshot()));return
+        if p=='/ops':self.path='/ops.html';p='/ops.html'
         if p in ('/api/live','/api/broadcast','/health','/ready'):
             snap=snapshot()
             statuses={k:v['status'] for k,v in snap['feeds'].items()}

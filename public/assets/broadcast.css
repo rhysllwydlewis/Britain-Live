@@ -106,3 +106,7 @@ main{grid-template-columns:585px 770px 565px}.left-rail{padding:13px 9px 13px 16
 .right[data-view=weather] .scene-support .table{margin-top:5px}
 .right[data-view=weather] .scene-support .tr{min-height:29px;font-size:14px}
 .right[data-view=weather] .scene-support .tr b{font-size:15px}
+
+/* High-priority provider reports retain the standard layout and clear source attribution. */
+.right.major-report .scene{border-color:#f19b75;background:linear-gradient(150deg,#322630,#142433 55%)}
+.right.major-report #eyebrow{color:#ffd0b8;letter-spacing:1.1px}
