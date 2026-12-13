@@ -61,7 +61,7 @@ def create_feeds(js,iso,num,txt,point):
         by={}
         for x in records(request(ELEXON,'/forecast/demand/day-ahead')):
             t=iso(x.get('startTime'));pub=iso(x.get('publishTime'));v=num(x.get('nationalDemand'))
-            if x.get('boundary') not in ('N',None) or not t or not fresh(pub,1440) or v is None:continue
+            if x.get('boundary') not in ('N',None) or not t or not fresh(pub,1440) or v is None or v<0:continue
             age=(dt.datetime.fromisoformat(t)-dt.datetime.now(UTC)).total_seconds()
             if 0<=age<=43200 and (t not in by or pub>by[t]['published']):by[t]={'id':t,'time':t,'published':pub,'value':v/1000}
         if not by:raise ValueError('No current demand forecast')
@@ -87,23 +87,25 @@ def create_feeds(js,iso,num,txt,point):
             t=iso(x.get('from'));i=x.get('intensity') or {};actual=num(i.get('actual'));v=actual if actual is not None else num(i.get('forecast'))
             if fresh(t,120) and v is not None:out.append({'id':t,'time':t,'value':v,'kind':'actual' if actual is not None else 'forecast','index':txt(i.get('index'))})
         if not out:raise ValueError('Carbon intensity overdue')
-        return out
+        return sorted(out,key=lambda x:x['time'])
     def mix():
         raw=request(CI,'/generation').get('data') or {};t=iso(raw.get('from'));items=raw.get('generationmix')
         if not fresh(t,120) or not isinstance(items,list):raise ValueError('Generation mix unavailable')
         out=[{'id':txt(x.get('fuel')),'name':txt(x.get('fuel')),'time':t,'value':num(x.get('perc'))} for x in items]
-        if any(x['value'] is None or x['value']<0 for x in out) or not {'wind','solar','hydro','biomass','gas','nuclear','imports'}<=set(x['id'] for x in out) or abs(sum(x['value'] for x in out)-100)>2:raise ValueError('Incomplete mix')
+        if any(x['value'] is None or x['value']<0 for x in out) or len({x['id'] for x in out})!=len(out) or not {'wind','solar','hydro','biomass','gas','nuclear','imports'}<=set(x['id'] for x in out) or abs(sum(x['value'] for x in out)-100)>2:raise ValueError('Incomplete mix')
         return out
     def regions():
-        out=[]
+        intervals={}
         for x in records(request(CI,'/regional')):
             t=iso(x.get('from'))
             if not fresh(t,120):continue
+            group=intervals.setdefault(t,{})
             for r in x.get('regions',[]):
                 i=r.get('regionid');v=num((r.get('intensity') or {}).get('forecast'))
-                if i in REGIONS and v is not None:out.append({'id':str(i),'name':txt(r.get('shortname')),'time':t,'value':v,'index':txt(r['intensity'].get('index')),'lat':REGIONS[i][0],'lon':REGIONS[i][1]})
-        if len({r['id'] for r in out})!=14:raise ValueError('Incomplete regional carbon data')
-        return out
+                if i in REGIONS and v is not None and v>=0:group[i]={'id':str(i),'name':txt(r.get('shortname')),'time':t,'value':v,'index':txt(r['intensity'].get('index')),'lat':REGIONS[i][0],'lon':REGIONS[i][1]}
+        complete=[(t,g) for t,g in intervals.items() if set(g)==set(REGIONS)]
+        if not complete:raise ValueError('Incomplete regional carbon interval')
+        return list(max(complete,key=lambda x:x[0])[1].values())
     def ods(base):
         metadata=request(base).get('metas',{}).get('default',{})
         stamp=iso(metadata.get('data_processed') or metadata.get('modified'))
@@ -134,7 +136,7 @@ def create_feeds(js,iso,num,txt,point):
             item={'id':name+':'+i,'name':area or name,'company':name,'customers':int(n),'time':t,'updated':updated,'etr':etr,'detail':name}
             if coord:item.update(lat=round(coord['lat'],2),lon=round(coord['lon'],2))
             # Multiple postcode rows can describe the same incident. Never add them together.
-            if i not in groups or item['customers']>groups[i]['customers']:groups[i]=item
+            if i not in groups or (item['updated'],item['customers'])>(groups[i]['updated'],groups[i]['customers']):groups[i]=item
         return list(groups.values())
     def outages():
         out=[];coverage={}
@@ -142,7 +144,8 @@ def create_feeds(js,iso,num,txt,point):
             try:
                 raw,stamp=ods(base);rr=normalize_outages(name,raw,stamp);out+=rr
                 coverage[name]={'status':'available','customers':sum(x['customers'] for x in rr),'incidents':len(rr),'updated':stamp}
-            except Exception:
+            except Exception as exc:
+                print(name,'power-cut feed:',str(exc)[:160],flush=True)
                 coverage[name]={'status':'unavailable','customers':None,'incidents':None}
         if not any(x['status']=='available' for x in coverage.values()):raise ValueError('No outage operators reporting')
         return {'rows':sorted(out,key=lambda x:-x['customers']),'coverage':coverage}
