@@ -138,6 +138,11 @@ with sync_playwright() as p:
  recovery.wait_for_function('geo.length>0 && darkMap.status==="ready" && active("weather")',timeout=45000)
  assert attempts['coast']>=2 and attempts['boundary']>=2,attempts
  print('Startup map assets recover automatically after HTTP 503',attempts,flush=True)
+ # Rotation deliberately continues during a map outage, so explicitly return to
+ # the overview before checking its provider breakdown.
+ recovery.wait_for_function('!changing')
+ recovery.evaluate('idx=0;setScene("overview")')
+ recovery.wait_for_function('!changing && scene==="overview"')
  recovery.evaluate("data.feeds.sewage.history=[];render()")
  assert recovery.locator('.provider-row').count()==len(server.OVERFLOW_PROVIDERS)
  recovery.evaluate("data.feeds.sewage.status='stale';render()")
