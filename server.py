@@ -31,11 +31,13 @@ def js(url): return json.loads(fetch(url))
 def txt(x): return re.sub(r'\s+',' ',html.unescape(re.sub('<[^>]*>',' ',str(x or '')))).strip()
 def num(x):
     try:
+        if isinstance(x,bool):return None
         n=float(x); return n if math.isfinite(n) else None
     except (TypeError,ValueError): return None
 
 def iso(x):
     try:
+        if isinstance(x,bool):return None
         if isinstance(x,(int,float)): return dt.datetime.fromtimestamp(x/(1000 if x>1e11 else 1),UTC).isoformat()
         try: t=dt.datetime.fromisoformat(str(x).replace('Z','+00:00'))
         except ValueError: t=email.utils.parsedate_to_datetime(str(x))
@@ -62,6 +64,17 @@ def point(lat,lon):
 # Fixed sampling sites; these are model estimates, not radar or station observations.
 SITES=[('London',51.51,-.13),('Cardiff',51.48,-3.18),('Belfast',54.60,-5.93),('Edinburgh',55.95,-3.19),('Glasgow',55.86,-4.25),('Manchester',53.48,-2.24),('Birmingham',52.48,-1.90),('Leeds',53.80,-1.55),('Newcastle',54.97,-1.61),('Bristol',51.45,-2.59),('Plymouth',50.38,-4.14),('Norwich',52.63,1.30),('Aberdeen',57.15,-2.09),('Inverness',57.48,-4.23),('Swansea',51.62,-3.94),('Liverpool',53.41,-2.98),('Carlisle',54.89,-2.94),('Lerwick',60.15,-1.15),('Stornoway',58.21,-6.39),('Derry',55.00,-7.32),('Aberystwyth',52.41,-4.08),('Exeter',50.72,-3.53),('Fort William',56.82,-5.11),('Bangor',53.23,-4.13)]
 GRID=[(f"Grid {lat:.1f},{lon:.1f}",lat,lon) for lat in [49+i*1.5 for i in range(9)] for lon in [-11+i*1.5 for i in range(11)]]
+MODEL_MAX_AGE={'weather':5400,'weather_grid':5400,'air':10800}
+OVERFLOW_MAX_AGE=10800
+def timestamp_current(stamp,limit,at=None,future=300):
+    if not stamp:return False
+    try:return -future<=((at or dt.datetime.now(UTC))-dt.datetime.fromisoformat(stamp)).total_seconds()<=limit
+    except (TypeError,ValueError,OverflowError):return False
+
+def bounded_num(value,minimum=None,maximum=None):
+    n=num(value)
+    return n if n is not None and (minimum is None or n>=minimum) and (maximum is None or n<=maximum) else None
+
 def model(airmode=False,grid=False):
     sites=GRID if grid else SITES
     fields='european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone' if airmode else 'temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,weather_code'
@@ -70,25 +83,27 @@ def model(airmode=False,grid=False):
     params={'latitude':','.join(str(x[1]) for x in sites),'longitude':','.join(str(x[2]) for x in sites),'current':fields,'timezone':'GMT'}
     if not airmode:params['wind_speed_unit']='mph'
     if not airmode and not grid:params.update(hourly='temperature_2m,precipitation,weather_code,is_day',forecast_days=2)
-    data=js(url+'?'+u.urlencode(params)); out=[]
+    data=js(url+'?'+u.urlencode(params)); out=[]; at=dt.datetime.now(UTC)
     if not isinstance(data,list) or len(data)!=len(sites):raise ValueError('Unexpected model response')
     for (name,lat,lon),r in zip(sites,data):
+        if not isinstance(r,dict):continue
         c=r.get('current') or {}; stamp=iso(c.get('time'))
-        if not stamp:continue
-        if abs((dt.datetime.now(UTC)-dt.datetime.fromisoformat(stamp)).total_seconds()) > (10800 if airmode else 5400): continue
+        if not timestamp_current(stamp,MODEL_MAX_AGE['air' if airmode else 'weather_grid' if grid else 'weather'],at):continue
         p=dict(id=name,name=name,lat=lat,lon=lon,time=stamp)
-        if airmode:p.update(index=num(c.get('european_aqi')),pm25=num(c.get('pm2_5')),pm10=num(c.get('pm10')),no2=num(c.get('nitrogen_dioxide')),ozone=num(c.get('ozone')))
-        else:p.update(temp=num(c.get('temperature_2m')),rain=num(c.get('precipitation')),wind=num(c.get('wind_speed_10m')),direction=num(c.get('wind_direction_10m')),code=num(c.get('weather_code')),cloud=num(c.get('cloud_cover')))
+        if airmode:p.update(index=bounded_num(c.get('european_aqi'),0),pm25=bounded_num(c.get('pm2_5'),0),pm10=bounded_num(c.get('pm10'),0),no2=bounded_num(c.get('nitrogen_dioxide'),0),ozone=bounded_num(c.get('ozone'),0))
+        else:p.update(temp=num(c.get('temperature_2m')),rain=bounded_num(c.get('precipitation'),0),wind=bounded_num(c.get('wind_speed_10m'),0),direction=bounded_num(c.get('wind_direction_10m'),0,360),code=num(c.get('weather_code')),cloud=bounded_num(c.get('cloud_cover'),0,100))
         if not airmode and not grid:
             h=r.get('hourly') or {}; times=h.get('time') or []; p['forecast']=[]
+            forecast={}
             for i,t in enumerate(times):
                 t=iso(t)
-                if not t or dt.datetime.fromisoformat(t)<=dt.datetime.now(UTC):continue
+                if not t or not at<dt.datetime.fromisoformat(t)<=at+dt.timedelta(hours=8):continue
                 def hv(k):
-                    v=h.get(k) or []; return num(v[i]) if i<len(v) else None
-                p['forecast'].append(dict(time=t,temp=hv('temperature_2m'),rain=hv('precipitation'),code=hv('weather_code'),isDay=hv('is_day')))
-                if len(p['forecast'])>=6:break
-        if any(p.get(k) is not None for k in (('index','pm25','pm10','no2','ozone') if airmode else ('temp','rain','wind'))): out.append(p)
+                    v=h.get(k) or []; return num(v[i]) if isinstance(v,list) and i<len(v) else None
+                day=hv('is_day');rain=hv('precipitation')
+                forecast[t]=dict(time=t,temp=hv('temperature_2m'),rain=rain if rain is not None and rain>=0 else None,code=hv('weather_code'),isDay=day if day in (0,1) else None)
+            p['forecast']=sorted(forecast.values(),key=lambda x:x['time'])[:6]
+        if any(p.get(k) is not None for k in (('index','pm25','pm10','no2','ozone') if airmode else ('rain','wind','cloud') if grid else ('temp','rain','wind'))): out.append(p)
     if not out:raise ValueError('No model values')
     return out
 
@@ -102,7 +117,7 @@ def radar():
         if isinstance(t,int) and isinstance(path,str) and re.fullmatch(r'/v2/radar/[A-Za-z0-9_-]{1,64}',path) and -120<=time.time()-t<=9000:
             out.append({'id':str(t),'time':iso(t),'path':path})
     if not out or time.time()-max(int(f['id']) for f in out)>2700:raise ValueError('No recent radar frames')
-    return sorted(out,key=lambda f:f['id'])[-7:]
+    return sorted({f['id']:f for f in out}.values(),key=lambda f:int(f['id']))[-7:]
 
 def weather():return model()
 def weather_grid():return model(grid=True)
@@ -110,15 +125,20 @@ def weather_grid():return model(grid=True)
 def floods():
     data=js(EA+'id/floods'); items=data.get('items')
     if not isinstance(items,list): raise ValueError('Missing flood warnings array')
-    out=[]
+    out=[]; recognised=0; attempts=0
+    # Prioritise warning geometry rather than spending the bounded request budget on alerts.
+    items=sorted((r for r in items if isinstance(r,dict)),key=lambda r:num(r.get('severityLevel')) or 99)
     for r in items:
         severity=num(r.get('severityLevel'))
-        if severity not in (1,2,3): continue
+        if severity not in (1,2,3,4): continue
+        recognised+=1
+        if severity==4:continue
         area=r.get('floodArea') or {}; area=area if isinstance(area,dict) else {}
         p=point(area.get('lat'),area.get('long'))
         # The official warning references a separate polygon; use its bounding centre only if supplied.
         url=area.get('polygon')
-        if not p and isinstance(url,str) and url.replace('http://','https://',1).startswith(EA) and len(out)<6:
+        if not p and isinstance(url,str) and url.replace('http://','https://',1).startswith(EA) and attempts<6:
+            attempts+=1
             try:
                 shape=js(url.replace('http://','https://',1)); coords=[]
                 def walk(v):
@@ -132,7 +152,12 @@ def floods():
                 if coords: p=point((min(x[1] for x in coords)+max(x[1] for x in coords))/2,(min(x[0] for x in coords)+max(x[0] for x in coords))/2)
             except Exception: pass
         out.append(dict(p,id=str(r.get('id') or r.get('@id') or r.get('floodAreaID') or r.get('description')),name=txt(r.get('description') or area.get('label')),detail=txt(r.get('severity')),severity=int(severity),time=iso(r.get('timeSeverityChanged') or r.get('timeRaised')),message=txt(r.get('message'))[:350]))
-    return sorted(out,key=lambda x:x['severity'])
+    if data.get('items') and not recognised:raise ValueError('Unrecognised flood response')
+    unique={}
+    for row in out:
+        old=unique.get(row['id'])
+        if old is None or (row.get('time') or '',-row['severity'])>(old.get('time') or '',-old['severity']):unique[row['id']]=row
+    return sorted(unique.values(),key=lambda x:(x['severity'],x['id']))
 
 def quakes():
     out=[]
@@ -152,7 +177,7 @@ def quakes():
 def air():return model(True)
 
 def overflow_company(company,url):
-    out=[]; offset=0
+    out=[]; offset=0; seen_oids=set()
     oid='ObjectId' if company in ('South West Water','Anglian Water') else 'OBJECTID'
     fields=oid+',Id,'+('company,status,statusStart,receivingWaterCourse,lastUpdated,latitude,longitude' if company=='South West Water' else 'Company,Status,StatusStart,ReceivingWaterCourse,LastUpdated,Latitude,Longitude')
     while True:
@@ -161,19 +186,28 @@ def overflow_company(company,url):
         if not isinstance(rows,list):raise ValueError('ArcGIS response missing features')
         for f in rows:
             a={k.lower():v for k,v in f.get('attributes',{}).items()}; g=f.get('geometry') or {}; p=point(a.get('latitude'),a.get('longitude')) or point(g.get('y'),g.get('x'))
+            object_id=a.get('objectid')
+            if object_id is None:raise ValueError('Monitor object ID missing')
+            if object_id in seen_oids:raise ValueError('Duplicate monitor page or object ID')
+            seen_oids.add(object_id)
             status=num(a.get('status')); status=status if status in (-1,0,1) else None; name=txt(a.get('receivingwatercourse') or a.get('id') or 'Monitor')
-            out.append(dict(p,id=company+':'+str(a.get('id') or a.get('objectid')),name=name,detail=company,company=company,status=status,time=iso(a.get('statusstart')),updated=iso(a.get('lastupdated'))))
+            out.append(dict(p,id=company+':'+str(a['id'] if a.get('id') not in (None,'') else object_id),name=name,detail=company,company=company,status=status,time=iso(a.get('statusstart')),updated=iso(a.get('lastupdated'))))
         if not d.get('exceededTransferLimit'):break
         if not rows or offset>25000: raise ValueError('Incomplete overflow pagination')
         offset+=len(rows)
     if not out:raise ValueError('No monitors returned')
-    stamps=[dt.datetime.fromisoformat(r['updated']) for r in out if r.get('updated')]
-    if not stamps or not -300 <= (dt.datetime.now(UTC)-max(stamps)).total_seconds() <= 10800:raise ValueError('Overflow source timestamps missing or overdue')
+    at=dt.datetime.now(UTC)
+    if not any(timestamp_current(r['updated'],OVERFLOW_MAX_AGE,at) for r in out):raise ValueError('Overflow source timestamps missing or overdue')
     # Do not count a monitor with an old or missing timestamp as active or stopped.
     for r in out:
-        if not r['updated'] or not -300 <= (dt.datetime.now(UTC)-dt.datetime.fromisoformat(r['updated'])).total_seconds() <= 10800:
+        if not timestamp_current(r['updated'],OVERFLOW_MAX_AGE,at):
             r['status']=None
-    return out
+    # Some feeds can repeat a logical monitor ID with separate ArcGIS object IDs.
+    unique={}
+    for row in out:
+        old=unique.get(row['id'])
+        if old is None or (row.get('updated') or '',row['status'] is not None)>(old.get('updated') or '',old['status'] is not None):unique[row['id']]=row
+    return list(unique.values())
 
 def overflow():
     rows=[]; coverage={}
@@ -182,7 +216,7 @@ def overflow():
         for f in cf.as_completed(futures):
             name=futures[f]
             try:
-                data=f.result(); rows.extend(data);coverage[name]={'status':'available','monitors':len(data),'active':sum(r['status']==1 for r in data)}
+                data=f.result(); rows.extend(data);coverage[name]={'status':'available','monitors':len(data),'active':sum(r['status']==1 for r in data),'updated':max((r['updated'] for r in data if r.get('updated') and timestamp_current(r['updated'],OVERFLOW_MAX_AGE)),default=None)}
             except Exception as exc:
                 coverage[name]={'status':'unavailable','monitors':None,'active':None};print(name,'overflow:',str(exc)[:160],flush=True)
     if not any(v['status']=='available' for v in coverage.values()):raise ValueError('All overflow providers unavailable')
