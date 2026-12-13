@@ -70,7 +70,8 @@ html = '''<!doctype html><html lang="en-GB"><meta charset="utf-8"><style>
 out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'asset-catalogue.png'
 out.parent.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as p:
-    browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH', '/usr/lib/chromium/chromium'), args=['--no-sandbox'])
+    executable=os.environ.get('CHROMIUM_PATH')
+    browser = p.chromium.launch(**({'executable_path':executable} if executable else {}), args=['--no-sandbox'])
     page = browser.new_page(viewport={'width': 1920, 'height': 900})
     page.set_content(html)
     assert page.locator('.tile').count() == len(EXPECTED) + 2
