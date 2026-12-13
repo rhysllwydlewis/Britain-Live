@@ -1,0 +1,67 @@
+name: Broadcast integration evidence
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'server.py'
+      - 'test_server.py'
+      - 'checks/**'
+      - 'Dockerfile'
+      - 'railway.json'
+      - '.github/workflows/broadcast-verification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PYTHONUNBUFFERED: '1'
+      TZ: Europe/London
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test dependencies
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+          echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - name: Record exact checkout and test backend and JavaScript
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p evidence
+          git rev-parse HEAD | tee evidence/commit.txt
+          git ls-tree -r HEAD public checks server.py test_server.py Dockerfile railway.json > evidence/source-hashes.txt
+          python -m unittest -v test_server 2>&1 | tee evidence/backend.txt
+          node --check public/app.js
+          node --check public/assets/atmosphere.js
+          node --check public/assets/dark-map.js
+          node checks/atmosphere_test.js | tee evidence/javascript.txt
+      - name: Render and verify actual asset catalogue
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p evidence
+          python checks/asset_audit.py evidence/assets.png 2>&1 | tee evidence/asset-audit.txt
+      - name: Exercise production HTTP routes and 1080p broadcast
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p evidence
+          python checks/browser_smoke.py evidence/screenshots 2>&1 | tee evidence/browser.txt
+      - name: Upload commit-bound evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: broadcast-evidence-${{ github.sha }}
+          path: evidence/
+          retention-days: 30
+          if-no-files-found: warn

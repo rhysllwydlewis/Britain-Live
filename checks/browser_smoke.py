@@ -19,14 +19,42 @@ base=Path('public'); script=(base/'app.js').read_text(); dark=(base/'assets/dark
 # permitted only for offline development when the full geographic asset is inaccessible.
 boundary_file=Path(os.environ.get('BOUNDARY_FIXTURE', str(base/'assets/uk-boundaries-2022.json')))
 boundary=json.loads(boundary_file.read_text())
-asset_css=(base/'assets/broadcast.css').read_text()
-for asset in (base/'assets').glob('*.svg'):
- asset_css=asset_css.replace('/assets/'+asset.name,'data:image/svg+xml;base64,'+base64.b64encode(asset.read_bytes()).decode())
-html=(base/'index.html').read_text().replace('<link rel="stylesheet" href="/assets/broadcast.css">','<style>'+asset_css+'</style>').replace('<link rel="stylesheet" href="/style.css">','<style>'+(base/'style.css').read_text()+'</style>').replace('<script src="/assets/dark-map.js"></script>','<script>window.fetch=async url=>({ok:true,json:async()=>url.includes("map.json")?'+(base/'map.json').read_text()+':url.includes("uk-boundaries-2022.json")?'+json.dumps(boundary)+':'+json.dumps(data)+'});</script><script>'+dark+'</script>').replace('<script src="/assets/atmosphere.js"></script>','<script>'+(base/'assets/atmosphere.js').read_text()+'</script>').replace('<script src="/app.js"></script>','<script>'+script+'</script>')
+# Exercise the production HTTP handler, not a synthetic set_content page.
+# The only simulated inputs are provider data and radar tiles.
+import urllib.request, hashlib
+server.snapshot=lambda: data
+httpd=server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler)
+threading.Thread(target=httpd.serve_forever,daemon=True).start()
+origin='http://127.0.0.1:'+str(httpd.server_address[1])
+for path,kind in [('/broadcast','text/html'),('/health','application/json'),('/api/live','application/json'),('/assets/atmosphere.js','javascript'),('/assets/uk-boundaries-2022.json','application/json'),('/assets/meteocons/rain.svg','image/svg+xml')]:
+ if path.endswith('uk-boundaries-2022.json') and os.environ.get('BOUNDARY_FIXTURE'):continue
+ with urllib.request.urlopen(origin+path,timeout=10) as response:
+  assert response.status==200 and kind in response.headers.get('Content-Type',''), (path,response.headers)
+  assert response.read(), path
+print('Production HTTP routes, MIME types and local assets passed',flush=True)
 with sync_playwright() as p:
- b=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/lib/chromium/chromium'),args=['--no-sandbox','--disable-dev-shm-usage']);page=b.new_page(viewport={'width':1920,'height':1080});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.route('https://gibs.earthdata.nasa.gov/**',lambda route:route.abort());page.route('https://britain-live.test/assets/meteocons/**',lambda route:route.fulfill(status=200,content_type='image/svg+xml',body=(base/'assets/meteocons'/route.request.url.rsplit('/',1)[-1]).read_bytes()));page.set_content(html.replace('<head>','<head><base href="https://britain-live.test/">',1));page.wait_for_timeout(1100);page.evaluate("document.querySelector('.brand small').textContent='TEST DATA — NOT LIVE'" if not os.environ.get('BOUNDARY_FIXTURE') else "document.querySelector('.brand small').textContent='TEST DATA / PARTIAL BOUNDARY FIXTURE'");page.wait_for_function('darkMap.status==="ready"');assert page.evaluate('darkMap.metadata.countyArcs>0 && darkMap.metadata.nationArcs>0');assert 'ONS' in page.locator('.mapcredit').inner_text();
+ executable=os.environ.get('CHROMIUM_PATH')
+ if not executable and Path('/usr/lib/chromium/chromium').exists():executable='/usr/lib/chromium/chromium'
+ b=p.chromium.launch(**({'executable_path':executable} if executable else {}),args=['--no-sandbox','--disable-dev-shm-usage'])
+ page=b.new_page(viewport={'width':1920,'height':1080});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+ page.route('https://gibs.earthdata.nasa.gov/**',lambda route:route.abort())
+ if os.environ.get('BOUNDARY_FIXTURE'):page.route('**/assets/uk-boundaries-2022.json',lambda route:route.fulfill(status=200,content_type='application/json',body=json.dumps(boundary)))
+ page.goto(origin+'/broadcast',wait_until='load');page.wait_for_timeout(1100)
+ page.evaluate("document.querySelector('.brand small').textContent='TEST DATA — NOT LIVE'" if not os.environ.get('BOUNDARY_FIXTURE') else "document.querySelector('.brand small').textContent='TEST DATA / PARTIAL BOUNDARY FIXTURE'")
+ page.wait_for_function('darkMap.status==="ready"');assert page.evaluate('darkMap.metadata.countyArcs>0 && darkMap.metadata.nationArcs>0');assert 'ONS' in page.locator('.mapcredit').inner_text()
+ if not os.environ.get('BOUNDARY_FIXTURE') else "document.querySelector('.brand small').textContent='TEST DATA / PARTIAL BOUNDARY FIXTURE'");page.wait_for_function('darkMap.status==="ready"');assert page.evaluate('darkMap.metadata.countyArcs>0 && darkMap.metadata.nationArcs>0');assert 'ONS' in page.locator('.mapcredit').inner_text();
  if not os.environ.get('BOUNDARY_FIXTURE'): assert page.evaluate('JSON.stringify(darkMap.metadata.counts)===JSON.stringify({E:152,N:11,S:32,W:22}) || ["E","N","S","W"].every((k,i)=>darkMap.metadata.counts[k]===[152,11,32,22][i])');
  assert page.evaluate('geo.length>0');page.wait_for_function('windTrails.size>20');assert page.evaluate('windTrails.sampleCount>0');assert page.locator(".forecast-strip>div").count()==6;assert page.locator('symbol#bl-weather').count()==1;assert page.locator('.forecast-strip img.forecast-icon').count()==6;page.wait_for_function("[...document.querySelectorAll('.forecast-strip img')].every(im=>im.complete&&im.naturalWidth>0)");assert page.evaluate("BritainAtmosphere.weatherIconName(0,0)==='clear-night' && BritainAtmosphere.weatherIconName(2,0)==='partly-cloudy-night'");assert page.evaluate('cloudHasData');page.wait_for_function('markerCache.size>0 && [...markerCache.values()].every(im=>im.complete&&im.naturalWidth>0)');assert page.locator('#legend .legend-symbol').count()==5;assert page.locator('.railcount use[href=\"#bl-warning\"]').count()==3;
+ # Check actual pixels of the animated weather strip, not merely loaded image URLs.
+ icon=page.locator('.forecast-strip img').first
+ assert icon.get_attribute('src').endswith('/rain.svg')
+ frames=[]
+ for i in range(5):
+  frames.append(hashlib.sha256(icon.screenshot(animations='allow')).hexdigest())
+  page.wait_for_timeout(190)
+ assert len(set(frames))>1, 'Forecast SVG did not animate'
+ print('Meteocons animation verified from changing browser pixels',flush=True)
+ print('Full map metadata:',page.evaluate('darkMap.metadata'),flush=True)
  for k in ['overview','weather','flood','quake','air','sewage']:
   if k!='overview':page.evaluate(f'setScene("{k}")');page.wait_for_timeout(1600)
   fits=page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');print(page.evaluate("[...document.querySelectorAll('#detail,#source,.scene,.overview-grid,.overview-card,.citystrip')].map(e=>[e.className,e.id,e.getBoundingClientRect().top,e.getBoundingClientRect().bottom])"));print(k,page.locator('#title').inner_text(),fits);assert fits,k;print('rail sizes',page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>[e.querySelector('h2').textContent,e.scrollHeight,e.clientHeight,e.getBoundingClientRect().bottom])"));assert page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].every(e=>e.scrollHeight<=e.clientHeight+2 && e.getBoundingClientRect().bottom<=document.querySelector('main').getBoundingClientRect().bottom)"), 'left rail clipping';page.screenshot(path=str(out/(k+'.png')))
@@ -41,3 +69,4 @@ with sync_playwright() as p:
  page.evaluate("data.feeds.weather.status='available';data.feeds.weather_grid.status='available';data.feeds.radar={status:'available',rows:[{id:'1',time:new Date(Date.now()-600000).toISOString(),path:'/v2/radar/a7e66569eefb'},{id:'2',time:new Date(Date.now()-300000).toISOString(),path:'/v2/radar/319bd4ad46ff'}]};updateRadar();render();")
  page.wait_for_function('radarReady.length===2 && radarReady.every(f=>f.tiles.every(q=>q.im.complete&&q.im.naturalWidth))');page.wait_for_function('document.querySelector("#radarcaption").textContent.includes("RainViewer")');assert page.evaluate('drawRadar(0) && radarFrameLabel===when(radarReady[0].time) && drawRadar(950) && radarFrameLabel===when(radarReady[1].time)');print('radar tile loading, attribution and frame switching passed')
  page.evaluate('data.feeds.radar.status="stale";updateRadar()');page.wait_for_function('!document.querySelector("#radarcaption").textContent && !document.querySelector("#legend").classList.contains("radar-on")');print('radar fallback passed');assert not errors;assert page.evaluate('darkMap.status==="ready"');print('Vector basemap and boundary layer remain active; no raster map required');b.close()
+httpd.shutdown();httpd.server_close()
