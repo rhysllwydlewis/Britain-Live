@@ -13,3 +13,10 @@ console.log('Atmosphere: wind vectors, wrapping, missing values, bounds, cluster
 const wx=lib.weatherIconName;assert.equal(wx(0,0),'clear-night');assert.equal(wx(2,0),'partly-cloudy-night');assert.equal(wx(999,1),'not-available');
 const cloud=[{lat:0,lon:0,cloud:0},{lat:0,lon:1,cloud:100},{lat:1,lon:0,cloud:100},{lat:1,lon:1,cloud:0}];assert.equal(lib.scalarGrid(cloud,'cloud').sample(.5,.5),50);assert.equal(lib.scalarGrid(cloud,'cloud').sample(2,2),null);assert.equal(lib.scalarGrid(cloud.slice(0,3),'cloud').sample(.5,.5),null);
 const now=Date.now(),frame=(path,age,ok=true)=>({path,time:new Date(now-age).toISOString(),tiles:[{im:{complete:ok,naturalWidth:ok?512:0}}]});assert.equal(lib.readyRadarFrames([frame('stale',3600000)],now).length,0);assert.equal(lib.readyRadarFrames(lib.mergeRadarFrames([frame('old',120000)],[frame('new',60000,false)]),now).length,1);assert.equal(lib.readyRadarFrames([frame('new',30000),frame('old',120000)],now)[0].path,'old');console.log('Weather graphics: day/night icons, cloud field, radar cache and freshness passed');
+
+assert.equal(wx(0,null),'not-available');assert.equal(wx(2,null),'not-available');
+assert.equal(lib.scalarGrid(cloud.slice(0,3),'cloud').sample(0,0),0);
+const pp=[{lat:55,lon:.1},{lat:55.1,lon:.2},{lat:56,lon:8}];
+assert.equal(lib.groupNearby(pp,(x,y)=>[x,y],5).length,lib.groupNearby(pp,(x,y)=>[x+4.9,y+7],5).length);
+const prev=frame('same',120000,true),bad={...prev,tiles:[{im:{complete:true,naturalWidth:0}}]};assert.equal(lib.readyRadarFrames(lib.mergeRadarFrames([prev],[bad]),now).length,1);
+console.log('Missing day/night, exact grid samples, stable pan clusters and radar refresh passed');
