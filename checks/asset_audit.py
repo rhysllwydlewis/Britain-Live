@@ -33,6 +33,11 @@ inline = master.replace('viewBox="0 0 54 42"', 'aria-hidden="true" width="0" hei
 assert re.search(r'<body>(<svg\b.*?</svg>)<div id="screen">', (PUBLIC / 'index.html').read_text(), re.S).group(1) == inline, 'Inline sprite is out of sync'
 for path in ASSETS.glob('*.svg'):
     ET.parse(path)
+METEO = ['clear-day','clear-night','partly-cloudy-day','partly-cloudy-night','overcast','fog','drizzle','sleet','rain','snow','thunderstorms','not-available']
+for name in METEO:
+    root = ET.parse(ASSETS / 'meteocons' / (name + '.svg')).getroot()
+    assert root.tag == NS + 'svg' and root.attrib.get('viewBox'), name
+assert (ASSETS/'meteocons/LICENSE.txt').is_file()
 css = (ASSETS / 'broadcast.css').read_text()
 for path in re.findall(r"url\(['\"]?(/assets/[^)'\"]+)['\"]?\)", css):
     assert (PUBLIC / path[1:]).is_file(), path
@@ -55,9 +60,13 @@ for title, keys in GROUPS.items():
         else:
             body += tile(k, color=colors.get(k, '#c0e1ff'))
     body += '</div>'
+body += '<h2>Production animated forecast icons · Meteocons (MIT)</h2><div class="grid">'
+for name in METEO:
+    body += f'<div class="meteo-tile"><img src="{data("meteocons/" + name + ".svg")}" alt=""><span>{name.replace("-", " ").title()}</span></div>'
+body += '</div>'
 html = '''<!doctype html><html lang="en-GB"><meta charset="utf-8"><style>
-*{box-sizing:border-box}body{margin:0;padding:35px 46px;background:#071522;color:#edf4fb;font:18px Arial,sans-serif}h1{font-size:38px;margin:0 0 9px;letter-spacing:-.8px}p{color:#a8bed0;margin:0 0 20px}h2{font-size:24px;margin:26px 0 12px}.grid{display:grid;grid-template-columns:repeat(10,1fr);gap:11px}.tile{height:125px;border:1px solid #456078;background:#101f2c;border-radius:9px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px}.tile svg{width:69px;height:57px;color:var(--ink)}.tile span{font-size:16px;color:#d5e2ee;text-align:center}.bands{display:grid;grid-template-columns:1fr 1fr;gap:16px}.band{border-radius:13px;border:1px solid #587088;overflow:hidden;height:136px;background:url(''' + data('panel-shell.svg') + ''') center/100% 100%}.band h3{background:url(''' + data('panel-header.svg') + ''') center/100% 100%;margin:0;padding:16px 20px;font-size:23px}.band.green h3{background-image:url(''' + data('panel-header-air.svg') + ''')}.band p{margin:20px}.footer{margin-top:22px;font-size:15px;color:#9eb4c7}
-</style><body>''' + inline + '<h1>Britain Live · Vector asset catalogue</h1><p>23 original scalable symbols · colour variants · three reusable panel artworks</p>' + body + '<h2>Panel artwork</h2><div class="bands"><div class="band"><h3>Blue title band</h3><p>Shared navy body shell</p></div><div class="band green"><h3>Air-quality title band</h3><p>Shared navy body shell</p></div></div><div class="footer">Actual production SVGs, rendered in Chromium. No live data is shown.</div></body></html>'
+*{box-sizing:border-box}body{margin:0;padding:35px 46px;background:#071522;color:#edf4fb;font:18px Arial,sans-serif}h1{font-size:38px;margin:0 0 9px;letter-spacing:-.8px}p{color:#a8bed0;margin:0 0 20px}h2{font-size:24px;margin:26px 0 12px}.grid{display:grid;grid-template-columns:repeat(10,1fr);gap:11px}.tile{height:125px;border:1px solid #456078;background:#101f2c;border-radius:9px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px}.tile svg{width:69px;height:57px;color:var(--ink)}.tile span,.meteo-tile span{font-size:16px;color:#d5e2ee;text-align:center}.meteo-tile{height:125px;border:1px solid #456078;background:#101f2c;border-radius:9px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px}.meteo-tile img{width:86px;height:78px;object-fit:contain}.bands{display:grid;grid-template-columns:1fr 1fr;gap:16px}.band{border-radius:13px;border:1px solid #587088;overflow:hidden;height:136px;background:url(''' + data('panel-shell.svg') + ''') center/100% 100%}.band h3{background:url(''' + data('panel-header.svg') + ''') center/100% 100%;margin:0;padding:16px 20px;font-size:23px}.band.green h3{background-image:url(''' + data('panel-header-air.svg') + ''')}.band p{margin:20px}.footer{margin-top:22px;font-size:15px;color:#9eb4c7}
+</style><body>''' + inline + '<h1>Britain Live · Vector asset catalogue</h1><p>23 original scalable symbols · 12 animated Meteocons · three reusable panel artworks</p>' + body + '<h2>Panel artwork</h2><div class="bands"><div class="band"><h3>Blue title band</h3><p>Shared navy body shell</p></div><div class="band green"><h3>Air-quality title band</h3><p>Shared navy body shell</p></div></div><div class="footer">Actual production SVGs, rendered in Chromium. No live data is shown.</div></body></html>'
 out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'asset-catalogue.png'
 out.parent.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as p:
@@ -65,8 +74,10 @@ with sync_playwright() as p:
     page = browser.new_page(viewport={'width': 1920, 'height': 900})
     page.set_content(html)
     assert page.locator('.tile').count() == len(EXPECTED) + 2
+    assert page.locator('.meteo-tile').count() == len(METEO)
+    page.wait_for_function("[...document.querySelectorAll('.meteo-tile img')].every(im=>im.complete&&im.naturalWidth>0)")
     geometry = page.locator('.tile svg use').evaluate_all('els=>els.map(e=>{const b=e.getBBox(),v=e.ownerSVGElement.viewBox.baseVal;return {id:e.getAttribute("href"),w:b.width,h:b.height,inside:b.x>=v.x-.5&&b.y>=v.y-.5&&b.x+b.width<=v.x+v.width+.5&&b.y+b.height<=v.y+v.height+.5}})')
     assert all(g['w'] > 0 and g['h'] > 0 and g['inside'] for g in geometry), geometry
     page.screenshot(path=str(out), full_page=True)
     browser.close()
-print(f'{len(EXPECTED)} symbols, 3 panel SVGs, all references, sprite synchronisation and glyph bounds passed; {out}')
+print(f'{len(EXPECTED)} symbols, {len(METEO)} animated Meteocons, 3 panel SVGs, all references, sprite synchronisation and glyph bounds passed; {out}')
