@@ -1,4 +1,4 @@
-# Britain Live — V1.6 pre-deployment release candidate
+# Britain Live — V1.8 Energy & Power
 
 Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime dependency installation; optional external radar tiles are enabled by default. Bundled dark vector basemap with GSHHG coastline and ONS 2022 administrative boundaries. Python 3.12+ standard library; browser Canvas and CSS. Not an official emergency alert service.
 
@@ -10,6 +10,16 @@ Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime de
 [View all original reference renders](renders/) · [Primary visual benchmark](renders/clean-dashboard-original.png)
 
 ![Original design benchmark — illustrative data](renders/clean-dashboard-original.png)
+
+## Current release — V1.8 Energy & Power
+
+The existing six environmental scenes remain. The seventh scene is a 72-second Energy & Power segment, with six rotating 12-second panels: National grid, Generation mix, Power cuts, International flows, Carbon & prices, and Forecast & notices. Ten independently polled source groups supply real Elexon, Carbon Intensity API and distribution network data; stale or unavailable values are never replaced with invented readings. New confirmed mapped outages affecting at least 100 customers may interrupt the rotation, which resumes afterwards. See [energy sources, coverage and limitations](docs/ENERGY-V18.md).
+
+**Evidence for the deployed implementation at `9ae4e90b`:** [live provider probe](https://github.com/rhysllwydlewis/Britain-Live/actions/runs/49163398210) (all ten energy source groups available, 14 regional carbon points, 16 power cuts across two operators), [1080p integration evidence](https://github.com/rhysllwydlewis/Britain-Live/actions/runs/49163398021) (26 backend tests and six energy panels passed), [natural rotation verification](https://github.com/rhysllwydlewis/Britain-Live/actions/runs/49163398011) (check the run for its final result). Launch verification now explicitly requires all ten energy feeds, both configured outage operators and intact energy payloads. This does not make temporary upstream outages fatal to the running broadcast. Power-cut totals are partial GB coverage, not national totals. Final visual sign-off requires actual screenshots and natural-motion evidence; a passing fixture test alone does not establish visual parity.
+
+[Production broadcast](https://britain-live-production.up.railway.app/broadcast) · [Health](https://britain-live-production.up.railway.app/health)
+
+Older version notes below are historical.
 
 ## Latest development pass — V1.2
 
