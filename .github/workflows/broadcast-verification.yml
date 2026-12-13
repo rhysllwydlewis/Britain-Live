@@ -1,7 +1,7 @@
 name: Broadcast integration evidence
 on:
   push:
-    branches: [main]
+    branches: [main, 'audit/**']
     paths:
       - 'public/**'
       - 'server.py'
