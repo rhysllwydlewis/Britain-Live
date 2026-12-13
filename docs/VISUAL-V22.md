@@ -1,0 +1,7 @@
+# V2.2 visual presentation
+
+Baseline: V2.1 browser evidence (49180176822), actual 1920×1080 fixture captures inspected: overview, weather, flood, quake, air, sewage, outlook, coastal, traffic and major report. Newer scenes reused the same national environment rail, leaving their own context underrepresented; forecast and reference city labels overlapped; incident map framing lacked a clear hierarchy.
+
+Changes: dedicated three-panel context rails for daily outlook, coastal/marine and regional transport; meaningful weather and wave bars using only provider values; coverage and unavailable-state text; forecast temperature colour scale with explicit legend and missing-value key; forecast city duplicate prevention; prioritised value labels; prominent incident locator with reserved map space; bounded camera settling and coordinated map heading transition. No new categories, data providers or paid assets. Existing environmental and energy layouts and source attribution preserved.
+
+Acceptance: inspect current 1080p captures in both sub-phases and actual full natural rotation. Browser assertions check rail clipping for extended scenes. Fixture renders are not live evidence. Final long-duration live soak and OBS/YouTube acceptance remain separate.

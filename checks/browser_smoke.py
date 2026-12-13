@@ -142,9 +142,11 @@ with sync_playwright() as p:
  for extra in ('outlook','coastal','traffic'):
   page.evaluate('k=>setScene(k)',extra);page.wait_for_function('k=>!changing&&scene===k',arg=extra)
   assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom<=document.querySelector("#source").getBoundingClientRect().top+2'),extra
+  assert page.evaluate('document.querySelectorAll(".context-rail").length===3 && [...document.querySelectorAll(".context-rail")].every(e=>e.scrollHeight<=e.clientHeight+2 && e.scrollWidth<=e.clientWidth+2)'),('extended rail',extra)
   page.screenshot(path=str(out/(extra+'.png')))
   page.evaluate('started=performance.now()-15000');page.wait_for_function('weatherPhase===1')
   assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2'),extra
+  assert page.evaluate('[...document.querySelectorAll(".context-rail")].every(e=>e.scrollHeight<=e.clientHeight+2 && e.scrollWidth<=e.clientWidth+2)'),('extended rail second phase',extra)
   page.screenshot(path=str(out/(extra+'-second.png')))
  ops=b.new_page(viewport={'width':1440,'height':1000});ops.goto(origin+'/ops');ops.locator('#token').fill(os.environ['OPS_TOKEN']);ops.locator('#auth button').click();ops.wait_for_function('!document.querySelector("#dashboard").hidden');assert ops.locator('#feeds tr').count()>=10;ops.screenshot(path=str(out/'operations.png'));ops.close()
  page.evaluate('setScene("flood")');page.wait_for_function('!changing && scene==="flood"');page.evaluate('started=performance.now()-12000');page.wait_for_function('weatherPhase===1 && target.z===2');assert page.locator('#mapnote').inner_text().startswith('Existing warning area');page.evaluate('started=performance.now()-25000');page.wait_for_function('weatherPhase===2 && target.z<1');print('existing-event map tour and return passed')

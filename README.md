@@ -11,6 +11,10 @@ Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime de
 
 ![Original design benchmark — illustrative data](renders/clean-dashboard-original.png)
 
+## Visual presentation — V2.2
+
+Subject-specific context panels for forecast, coastal and transport scenes, a forecast temperature legend, prioritised map labels and clearer incident framing. Ten-category ceiling retained. See [visual review](docs/VISUAL-V22.md).
+
 ## Broadcast intelligence — V2.1
 
 Ten-category hard cap retained. Availability-aware automatic timing, current-data incident prioritisation, operator holds with major-report override and bounded routine interruptions. See [V2.1 design and verification](docs/INTELLIGENCE-V21.md).

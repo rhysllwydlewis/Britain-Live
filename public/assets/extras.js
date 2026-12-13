@@ -8,6 +8,34 @@ const Extras=(()=>{
  function forecast(phase){const day=dateKey(phase);return get('weather').flatMap(r=>{const d=(r.daily||[]).find(x=>x.date===day);return d?[{...r,...d}]:[];});}
  function coastalMode(phase){return active('marine')&&(phase||!active('coastal'))?'marine':'coastal';}
  function trafficMode(phase){return active('traffic_ni')&&(phase||!active('traffic'))?'traffic_ni':'traffic';}
+ const capitals=['London','Cardiff','Edinburgh','Belfast'];
+ const finite=(r,key)=>r.map(x=>x[key]).filter(Number.isFinite);
+ const max=(r,key)=>{const a=finite(r,key);return a.length?Math.max(...a):null;};
+ const min=(r,key)=>{const a=finite(r,key);return a.length?Math.min(...a):null;};
+ const latest=r=>r.map(x=>x.time).filter(t=>Number.isFinite(Date.parse(t))).sort().at(-1);
+ const mini=(label,value,unit='',note='')=>'<div class="context-stat"><span>'+esc(label)+'</span><strong>'+esc(value)+' <small>'+esc(unit)+'</small></strong>'+(note?'<em>'+esc(note)+'</em>':'')+'</div>';
+ const railBox=(key,title,source,body)=>'<section class="railpanel context-rail" style="--tone:'+({outlook:'#82c9de',coastal:'#81cbe4',traffic:'#e7ba76'}[key])+'"><h2><span class="context-icon">'+(key==='outlook'?'☀':key==='coastal'?'≈':'↔')+'</span><span class="panel-title">'+esc(title)+'</span><small>'+esc(source)+'</small></h2>'+body+'</section>';
+ const states=(items)=>'<div class="context-states">'+items.map(([label,key])=>'<div><span>'+esc(label)+'</span><b class="'+(key===null?'not-connected':active(key)?'reporting':'not-reporting')+'">'+(key===null?'Not connected':active(key)?'Reporting':'Unavailable')+'</b></div>').join('')+'</div>';
+ const rankedBars=(r,key,unit,n=4)=>{const a=r.filter(x=>Number.isFinite(x[key])).slice().sort((a,b)=>b[key]-a[key]).slice(0,n);const peak=Math.max(0.01,...a.map(x=>Math.abs(x[key])));return a.length?'<div class="context-bars">'+a.map(x=>'<div><span>'+esc(x.name)+'</span><b>'+esc(fmt(x[key],1))+' '+esc(unit)+'</b><i style="--share:'+Math.max(0,Math.min(100,Math.abs(x[key])/peak*100))+'%"></i></div>').join('')+'</div>':'<p class="railnote">No verified readings available.</p>';};
+ function rail(k,phase){
+  if(k==='outlook'){
+   const r=forecast(phase),today=forecast(0),tomorrow=forecast(1),wet=r.filter(x=>Number.isFinite(x.rain)),wind=r.filter(x=>Number.isFinite(x.wind));
+   return railBox(k,'DAILY OUTLOOK','Open-Meteo','<div class="context-stat-grid">'+mini('Low / high',range(r.flatMap(x=>[x.min,x.max]).filter(Number.isFinite)),'°C')+mini('Forecast sites',fmt(r.length),'','Model locations')+'</div><div class="context-compare">'+mini(dateKey(0)||'First forecast',range(today.flatMap(x=>[x.min,x.max]).filter(Number.isFinite)),'°C')+(dateKey(1)!==dateKey(0)?mini(dateKey(1),range(tomorrow.flatMap(x=>[x.min,x.max]).filter(Number.isFinite)),'°C'):'')+'</div>')+
+   railBox(k,'RAINFALL','Daily totals','<div class="context-stat-grid">'+mini('Wet sites',wet.length?fmt(wet.filter(x=>x.rain>0).length)+' / '+fmt(wet.length):'—')+mini('Highest total',fmt(max(wet,'rain'),1),'mm')+'</div>'+rankedBars(wet,'rain','mm',3))+
+   railBox(k,'WIND OUTLOOK','Daily maximum','<div class="context-stat-grid">'+mini('Highest wind',fmt(max(wind,'wind')),'mph')+mini('Sample coverage',fmt(wind.length),'sites')+'</div>'+rankedBars(wind,'wind','mph',3)+'<p class="railnote">Model forecast, not a severe weather warning.</p>');
+  }
+  if(k==='coastal'){
+   const g=get('coastal'),m=get('marine'),peak=m.slice().sort((a,b)=>b.value-a.value)[0];
+   return railBox(k,'COASTAL GAUGES','Observed mAOD','<div class="context-stat-grid">'+mini('Reporting gauges',active('coastal')?fmt(g.length):'—')+mini('Highest reading',fmt(max(g,'value'),2),'mAOD')+mini('Lowest reading',fmt(min(g,'value'),2),'mAOD')+mini('Latest observation',latest(g)?when(latest(g)):'—')+'</div><p class="railnote">Signed water level relative to Ordnance Datum.</p>')+
+   railBox(k,'OFFSHORE WAVES','Model samples','<div class="context-stat-grid">'+mini('Highest height',fmt(peak?.value,1),'m')+mini('Samples',active('marine')?fmt(m.length)+' / 10':'—')+'</div>'+rankedBars(m,'value','m',3))+
+   railBox(k,'MARINE COVERAGE','Feed status',states([['Tide gauges','coastal'],['Wave model','marine']])+'<div class="context-note">Gauge heights are not wave heights. Modelled waves are not buoy observations. Not for navigation.</div>');
+  }
+  const w=get('traffic'),ni=get('traffic_ni'),r=get(trafficMode(phase)),mapped=r.filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon));
+  return railBox(k,'REGIONAL NOTICES','Published reports','<div class="context-stat-grid">'+mini('Wales',active('traffic')?fmt(w.length):'—','notices')+mini('Northern Ireland',active('traffic_ni')?fmt(ni.length):'—','notices')+'</div>'+states([['Wales','traffic'],['Northern Ireland','traffic_ni']]))+
+   railBox(k,'MAP COVERAGE',trafficMode(phase)==='traffic_ni'?'Northern Ireland':'Wales','<div class="context-stat-grid">'+mini('Mapped',active(trafficMode(phase))?fmt(mapped.length):'—')+mini('Unmapped',active(trafficMode(phase))?fmt(r.length-mapped.length):'—')+'</div><p class="railnote">Only provider-supplied locations are plotted. Missing coordinates do not mean a road is clear.</p>')+
+   railBox(k,'NETWORK SCOPE','Trunk roads',states([['England',null],['Scotland',null]])+'<div class="context-note">Selected regional motorway and trunk-road feeds only. Not an all-UK road or rail status.</div>');
+ }
+ function hasForecastSite(n,phase){return forecast(phase).some(x=>x.name===n);}
  function view(k,phase){
   if(k==='outlook'){
    const r=forecast(phase),day=dateKey(phase),temps=r.flatMap(x=>[x.min,x.max]).filter(Number.isFinite),rain=r.filter(x=>Number.isFinite(x.rain)),wind=r.map(x=>x.wind).filter(Number.isFinite);
@@ -33,10 +61,10 @@ const Extras=(()=>{
    if(k==='traffic'){mapMarker('warning',a,b,24,'#e6ba70');city(x.name,'',a,b,false,5,21);}
    else if(mode==='marine'){mapMarker('marker-overflow',a,b,Math.min(33,18+x.value*3),'#82d0ec');city(x.name,fmt(x.value,1)+' m',a,b,false,4,19);}
    else if(k==='coastal'){mapMarker('marker-overflow',a,b,21,'#82d0ec');city(x.name,fmt(x.value,2)+' m',a,b,false,4,17);}
-   else {mapMarker('marker-city',a,b,21,'#89c9e2');city(x.name,Number.isFinite(x.max)?fmt(x.max,0)+'°':'—',a,b,false,3,17);}
+   else {const v=x.max,c=!Number.isFinite(v)?'#93a9b4':v<5?'#86b8ea':v<15?'#83cbd3':v<25?'#e4c17e':'#ed9879';mapMarker('marker-city',a,b,21,c);city(x.name,Number.isFinite(v)?fmt(v,0)+'°':'—',a,b,false,4,17);}
   }
  }
- function legend(k,phase){return '<div class="legend-head">'+(k==='outlook'?'Forecast maximum':'Reported observations')+'</div>'+legendSymbol(k==='traffic'?'warning':k==='coastal'?'marker-overflow':'marker-city',k==='outlook'?'Daily maximum °C':k==='coastal'?(coastalMode(phase)==='marine'?'Wave height · m':'Water level · mAOD'):'Mapped road notice',k==='traffic'?'#e6ba70':'#82d0ec')+'<div class="legend-note">'+(k==='traffic'?'Selected regional feed · not all roads':k==='coastal'?(coastalMode(phase)==='marine'?'Model estimates, not observations':'Gauge heights, not risk'):'Modelled, not observed')+'</div>';}
+ function legend(k,phase){if(k==='outlook')return '<div class="legend-head">Daily forecast maximum</div><div class="energy-legend-keys"><div><i style="background:#86b8ea"></i><span>Below 5°C</span></div><div><i style="background:#83cbd3"></i><span>5 to below 15°C</span></div><div><i style="background:#e4c17e"></i><span>15 to below 25°C</span></div><div><i style="background:#ed9879"></i><span>25°C and above</span></div><div><i style="background:#93a9b4"></i><span>Unavailable</span></div></div><div class="legend-note">Model forecast, not observed</div>';return '<div class="legend-head">'+(k==='outlook'?'Forecast maximum':'Reported observations')+'</div>'+legendSymbol(k==='traffic'?'warning':k==='coastal'?'marker-overflow':'marker-city',k==='outlook'?'Daily maximum °C':k==='coastal'?(coastalMode(phase)==='marine'?'Wave height · m':'Water level · mAOD'):'Mapped road notice',k==='traffic'?'#e6ba70':'#82d0ec')+'<div class="legend-note">'+(k==='traffic'?'Selected regional feed · not all roads':k==='coastal'?(coastalMode(phase)==='marine'?'Model estimates, not observations':'Gauge heights, not risk'):'Modelled, not observed')+'</div>';}
  function source(k,phase){if(k==='coastal'&&coastalMode(phase)==='marine')return feed('marine').source||'Open-Meteo Marine API · model estimates';if(k==='traffic'&&trafficMode(phase)==='traffic_ni')return feed('traffic_ni').source||'DfI Traffic Information and Control Centre';return k==='outlook'?'Open-Meteo · daily model forecast · '+(feed('weather').fetchedAt?'Checked '+when(feed('weather').fetchedAt):'Awaiting data'):feed(k).source|| (k==='coastal'?'Environment Agency tide gauge data · OGL v3.0':'Traffic Wales © Crown copyright');}
- return {view,map,legend,source};
+ return {view,map,legend,source,rail,hasForecastSite};
 })();
