@@ -98,6 +98,11 @@ with sync_playwright() as p:
  recovery.evaluate("data.feeds.sewage.status='stale';render()")
  assert recovery.evaluate("[...document.querySelectorAll('.provider-row b')].every(e=>e.textContent==='—')")
  print('Startup provider breakdown and stale provider values passed',flush=True)
+ recovery.evaluate("data.feeds.flood.history=[];data.feeds.weather.history=[];render()")
+ assert recovery.locator('.flood-rail .railchart').count()==0
+ assert recovery.evaluate("spark('weather','#fff')===''")
+ assert recovery.locator('#tickerlabel').inner_text()==''
+ print('Empty history graphs and routine ticker label suppressed',flush=True)
  recovery.route('**/api/broadcast',lambda route:route.fulfill(status=503,body='Temporary failure'))
  recovery.evaluate('poll()')
  recovery.wait_for_function('connectionDown && !active("weather")')

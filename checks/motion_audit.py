@@ -65,7 +65,7 @@ try:
     page.goto(args.url.rstrip('/')+'/broadcast',wait_until='load',timeout=60000)
     page.wait_for_function('typeof darkMap!=="undefined" && darkMap.status==="ready" && geo.length>0 && active("weather")',timeout=60000)
     report['release']=page.locator('meta[name="britain-live-release"]').get_attribute('content')
-    assert report['release']=='1.7.2-regional-interrupt',report['release']
+    assert report['release']=='1.7.3-editorial-cleanup',report['release']
     # Start as close to the beginning of the natural overview as possible.
     page.evaluate(monitor)
     start=time.monotonic()

@@ -38,3 +38,6 @@ main{grid-template-columns:585px 770px 565px}.left-rail{padding:13px 9px 13px 16
 
 /* Optional explanatory material must never clip primary figures or credits. */
 .scene-support[hidden],.chartbox[hidden]{display:none!important}.right:not([data-view=overview]) .scene-support{margin-top:10px;padding:9px 12px}.scene-support .support-grid>div{padding:6px 9px}.scene-support h2{margin-bottom:6px}.scene-support p{margin-top:6px}
+
+/* V1.7.3 editorial cleanup; empty test/alert placeholders occupy no space. */
+.brand small:empty,#tickerlabel:empty,#summary:empty,#mapnote:empty,.incident-card:empty{display:none!important}.factstrip .fact strong{overflow-wrap:anywhere}.right[data-view=weather] .fact:nth-child(n+2) strong{font-size:21px;line-height:1.2}.flood-rail:not(:has(.railchart)) .flood-split{flex:1;align-items:center}.flood-rail:not(:has(.railchart)) .warning-counts{gap:12px}
