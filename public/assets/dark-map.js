@@ -1,18 +1,19 @@
 /* Original broadcast basemap: cached vector paths, no raster tiles or map API. */
 const darkMap = (() => {
   const colours = {sea:'#151e30', seaLight:'#202b3c', land:'#3d423c', landNorth:'#353d3b', coast:'#68706a', county:'#1b2528', nation:'#87938c'};
-  let coastRef, land, lakes, county, nation, status='loading', metadata=null;
+  let coastRef, land, lakes, county, nation, status='loading', metadata=null,loading=false;
   const mercY=lat=>-Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))*180/Math.PI;
   function paths(geometry) {
     const path=new Path2D();
     const polys=geometry.type==='Polygon'?[geometry.coordinates]:geometry.type==='MultiPolygon'?geometry.coordinates:[];
     for(const polygon of polys) for(const ring of polygon) {
-      for(let i=0;i<ring.length;i++) {const [x,y]=ring[i]; if(i)path.lineTo(x,mercY(y));else path.moveTo(x,mercY(y));}path.closePath();
+      for(let i=0;i<ring.length;i++) {const [x,y]=ring[i]; if(!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(y)>=90)throw Error('Invalid coastline coordinate'); if(i)path.lineTo(x,mercY(y));else path.moveTo(x,mercY(y));}path.closePath();
     } return path;
   }
   function cacheCoast(geo) {
-    if(coastRef===geo)return; coastRef=geo; land=new Path2D();lakes=new Path2D();
-    for(const f of geo||[]) (f.properties?.name==='lake'?lakes:land).addPath(paths(f.geometry));
+    if(coastRef===geo)return;const nextLand=new Path2D(),nextLakes=new Path2D();
+    for(const f of geo||[]) (f.properties?.name==='lake'?nextLakes:nextLand).addPath(paths(f.geometry));
+    coastRef=geo;land=nextLand;lakes=nextLakes;
   }
   function decodeTopology(topology) {
     if(topology.type!=='Topology'||!topology.objects?.UTLA||!topology.objects?.CTRY||!topology.transform)throw Error('Unsupported boundary topology');
@@ -35,7 +36,7 @@ const darkMap = (() => {
     return {minor,major,counts,minorCount,majorCount};
   }
   function credit(){const e=document.querySelector('.mapcredit');if(!e)return;const label=status==='ready'?'GSHHG coastline · Source: ONS, OGL v3.0 · OS data © Crown copyright and database right 2022':status==='error'?'GSHHG coastline · Administrative boundaries unavailable':'GSHHG coastline · Loading administrative boundaries';if(e.textContent!==label)e.textContent=label;}
-  async function load(){try{status='loading';const r=await fetch('/assets/uk-boundaries-2022.json',{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Boundary file unavailable');const d=decodeTopology(await r.json());county=d.minor;nation=d.major;metadata={counts:d.counts,countyArcs:d.minorCount,nationArcs:d.majorCount};status='ready';}catch(e){status='error';console.warn('Dark basemap:',e.message);}credit();}
+  async function load(){if(loading)return;loading=true;try{status='loading';const r=await fetch('/assets/uk-boundaries-2022.json',{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Boundary file unavailable');const d=decodeTopology(await r.json());county=d.minor;nation=d.major;metadata={counts:d.counts,countyArcs:d.minorCount,nationArcs:d.majorCount};status='ready';}catch(e){status='error';console.warn('Dark basemap:',e.message);}finally{loading=false;credit();}}
   function paintWorld(ctx,k,labels=true){
     if(!land)return;
     const shade=ctx.createLinearGradient(-10,mercY(60),4,mercY(50));shade.addColorStop(0,colours.landNorth);shade.addColorStop(1,colours.land);
