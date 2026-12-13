@@ -1,4 +1,4 @@
-# Britain Live — V1.2 dark vector broadcast map
+# Britain Live — V1.3 atmospheric rendering and map detail
 
 Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime dependency installation; optional external radar tiles are enabled by default. Bundled dark vector basemap with GSHHG coastline and ONS 2022 administrative boundaries. Python 3.12+ standard library; browser Canvas and CSS. Not an official emergency alert service.
 
@@ -22,6 +22,10 @@ The fixed asset library now contains 23 original scalable SVG symbols, three pan
 ## Previous development pass — V1.0
 
 Reusable original SVG artwork, shared forecast symbols and render-aligned layout are now in `public/assets/`. See the [asset register](docs/ASSET-REGISTER.md) and [V1 gap analysis](docs/GAP-ANALYSIS-V1.md). Radar now supports the current RainViewer opaque frame IDs; satellite imagery can render loaded tiles over bundled terrain. All 17 backend fixture tests and six 1080p browser scenes passed locally, including simulated radar and satellite loading. Live upstream connectivity, coverage, imagery quality and continuous broadcast testing remain outstanding. The primary original reference remains the visual acceptance gate.
+
+## V1.3 — established open-source techniques
+
+The new wind renderer uses Earth vector interpolation and a locally implemented Canvas trail engine. Map labels avoid broadcast overlays and nearby active overflow markers show grouped counts. See [repository audit](docs/OPEN-SOURCE-AUDIT-V13.md) and [third-party notices](docs/THIRD-PARTY.md). Run `node checks/atmosphere_test.js` for deterministic unit checks. Live imagery and OBS visual sign-off remain outstanding.
 
 ## Deploy to Railway
 

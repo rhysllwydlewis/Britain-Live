@@ -36,3 +36,7 @@ All SVGs are original vector reconstructions. The icon sprite is inlined once in
 ## Acceptance evidence and remaining blockers
 
 V1.1 includes 23 unique symbols and three independent panel SVGs, plus the existing CSS design system and geographical fallback assets. See [V1.1 asset audit](ASSET-AUDIT-V11.md). The new vector graphics are actually consumed by the application, not a separate mock-up. Use the local fixture browser smoke test to capture every scene and compare screenshots against the original reference. Fixture data is labelled. The map still relies on real external imagery and observed radar for its best appearance; fixture tests deliberately simulate the external tiles. Live upstream availability, coverage, permission for public rebroadcast and sustained performance on Railway remain deployment acceptance checks. Do not declare visual parity merely from a passing fixture test.
+
+## V1.3
+
+`public/assets/atmosphere.js`: interpolated live wind trails, label collision placement and national overflow grouping. Static assets and existing boundary data remain unchanged. See [open-source audit](OPEN-SOURCE-AUDIT-V13.md) and [third-party notices](THIRD-PARTY.md).
