@@ -76,7 +76,9 @@ function createTrails(random=Math.random) {
 
 function groupNearby(points,project,cell=28) {
   const bins=new Map();
-  for(const p of points){if(!Number.isFinite(p.lat)||!Number.isFinite(p.lon))continue;const [x,y]=project(p.lon,p.lat);const id=Math.floor(x/cell)+','+Math.floor(y/cell);if(!bins.has(id))bins.set(id,[]);bins.get(id).push(p);}
+  // World-anchored bins do not jump between groups merely because the camera pans.
+  const origin=project(0,55);
+  for(const p of points){if(!Number.isFinite(p.lat)||!Number.isFinite(p.lon))continue;const [x,y]=project(p.lon,p.lat);const id=Math.floor((x-origin[0])/cell)+','+Math.floor((y-origin[1])/cell);if(!bins.has(id))bins.set(id,[]);bins.get(id).push(p);}
   return [...bins.values()].map(a=>a.length===1?a[0]:{lat:a.reduce((s,p)=>s+p.lat,0)/a.length,lon:a.reduce((s,p)=>s+p.lon,0)/a.length,clusterCount:a.length});
 }
 
@@ -87,8 +89,8 @@ function chooseLabel(x,y,w,h,viewW,viewH,occupied){
 
 /* Weather graphics support: original integration for the Britain Live renderer. */
 function weatherIconName(code,day){
- if(code===0)return day===0?'clear-night':'clear-day';
- if(code===1||code===2)return day===0?'partly-cloudy-night':'partly-cloudy-day';
+ if(code===0)return day===0?'clear-night':day===1?'clear-day':'not-available';
+ if(code===1||code===2)return day===0?'partly-cloudy-night':day===1?'partly-cloudy-day':'not-available';
  if(code===3)return 'overcast';
  if(code===45||code===48)return 'fog';
  if([51,53,55].includes(code))return 'drizzle';
@@ -108,8 +110,9 @@ function scalarGrid(rows,key){
   let x=0,y=0;while(x<xs.length-2&&xs[x+1]<lon)x++;while(y<ys.length-2&&ys[y+1]<lat)y++;
   const x0=xs[x],x1=xs[x+1],y0=ys[y],y1=ys[y+1],a=(lon-x0)/(x1-x0),b=(lat-y0)/(y1-y0);
   const q=[cells.get(x0+','+y0),cells.get(x1+','+y0),cells.get(x0+','+y1),cells.get(x1+','+y1)];
-  if(q.some(v=>!Number.isFinite(v)))return null;
-  return q[0]*(1-a)*(1-b)+q[1]*a*(1-b)+q[2]*(1-a)*b+q[3]*a*b;
+  const weights=[(1-a)*(1-b),a*(1-b),(1-a)*b,a*b];
+  if(q.some((v,i)=>weights[i]>1e-12&&!Number.isFinite(v)))return null;
+  return q.reduce((s,v,i)=>s+(Number.isFinite(v)?v*weights[i]:0),0);
  }
  return {sample,count:valid.length};
 }
@@ -122,7 +125,8 @@ function readyRadarFrames(frames,now=Date.now()){
 function mergeRadarFrames(previous,current){
  const key=f=>f.path+':'+f.time;
  const old=previous.filter(f=>f.tiles.length>0&&f.tiles.every(q=>q.im.complete&&q.im.naturalWidth>0));
- const fresh=[...new Map(current.map(f=>[key(f),f])).values()];
+ const oldByKey=new Map(old.map(f=>[key(f),f]));
+ const fresh=[...new Map(current.map(f=>[key(f),f])).values()].map(f=>f.tiles.every(q=>q.im.complete&&q.im.naturalWidth>0)?f:oldByKey.get(key(f))||f);
  const keys=new Set(fresh.map(key));
  return [...old.filter(f=>!keys.has(key(f))).sort((a,b)=>Date.parse(b.time)-Date.parse(a.time)).slice(0,7),...fresh].sort((a,b)=>Date.parse(a.time)-Date.parse(b.time));
 }
