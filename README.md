@@ -2,6 +2,11 @@
 
 Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime dependency installation; optional external radar tiles are enabled by default. Bundled static NASA Blue Marble imagery. Python 3.12+ standard library; browser Canvas and CSS. Not an official emergency alert service.
 
+## Mandatory visual acceptance standard
+
+**The working broadcast must match or exceed the original design renders before it is considered finished.** V0.6 remains an unsigned-off prototype. All contributors and coding agents must read [the visual acceptance specification](docs/VISUAL-ACCEPTANCE.md) before making changes. Verify against actual 1080p browser screenshots and continuous animation, not generated mock-ups or backend tests alone.
+
+
 ## Deploy to Railway
 
 1. Unzip this directory. Create a new Railway project/service (do not reuse an unrelated production project).
