@@ -1,0 +1,28 @@
+# Britain Live — V1.5 launch runbook
+
+## Release scope
+Non-commercial environmental information broadcast. Not an official emergency warning service. All displayed numbers must come from current or clearly labelled historical sources. The map uses bundled GSHHG coastlines and ONS 2022 upper-tier administrative geography; weather model imagery is not satellite observation. Flood warnings are EA/England only; storm overflow reports are for the four connected companies, not a UK total. Full UK warning and overflow coverage is not a launch claim. No paid API subscriptions or new chargeable hosting provisioned as part of this preparation.
+
+## Verified evidence
+- Application code `5fa37f385e6cda33d22f659a339acdaeb6795fed`: [passing V1.5 integration run](https://github.com/rhysllwydlewis/Britain-Live/actions/runs/49143050946).
+- Production launch test checkout `dbadddb17a9808b2f661eec5ae53d73e167e125e`: [passing 1080p integration run and downloadable screenshots](https://github.com/rhysllwydlewis/Britain-Live/actions/runs/49143130719); [Docker live rotation run](https://github.com/rhysllwydlewis/Britain-Live/actions/runs/49143130813), check its actual result.
+- [Recovery test run](https://github.com/rhysllwydlewis/Britain-Live/actions/runs/49143229937) adds HTTP 503 startup/reconnect tests; check its actual result.
+- [Earlier genuine provider test](https://github.com/rhysllwydlewis/Britain-Live/actions/runs/49139796773) confirmed all seven configured feeds, four overflow companies and a genuine radar tile. This is a point-in-time result, not an uptime guarantee.
+- The fixture overview has been visually inspected at 1920x1080 alongside the original render. Larger weather graphics and crisp vector coastlines are improvements. Model rain remains a coarse sampled estimate and cannot reproduce fine radar detail; real radar is a separate layer. The user-selected dark vector basemap deliberately replaces the original satellite-style background. Visual sign-off on the actual OBS output remains necessary.
+
+## Deploy to Railway (one service, single instance)
+1. Connect the existing `rhysllwydlewis/Britain-Live` main branch to a new Railway project, with the included Dockerfile and railway.json. Do not reuse an unrelated service. Railway hosting may incur charges.
+2. Leave `NO_POLL` unset. Use `ENABLE_RAINVIEWER=1` for the small non-commercial project if its terms permit your use; otherwise set 0 for labelled model precipitation. A persistent volume mounted at /data with DATA_DIR=/data preserves collected chart history across redeploys, but is optional and may cost extra.
+3. Generate a Railway domain. Check `/health` for process liveness and `/ready` for current configured core-feed readiness. Readiness returns 503 when a core feed is unavailable; optional radar and partial provider status are separately reported. Do not configure Railway liveness to fail on an upstream outage. Inspect `/api/live` for timestamps and scope.
+4. Open `/broadcast` at 1920x1080. Verify data, map, animation, clock, radar credits, no clipped panels and no test labels. Record a full natural scene rotation, not a single screenshot.
+5. OBS Browser Source: 1920x1080, custom frame rate 30, URL `https://<your-domain>/broadcast`. Canvas and output 1920x1080, 30 FPS. Disable shutdown/refresh when the source is not visible unless operationally required. Use hardware H.264 encoding when supported; for a typical 1080p30 stream start with 6 Mbps video bitrate, 2-second keyframes, and adjust against YouTube's current ingest guidance and available upstream bandwidth.
+6. Configure YouTube Live locally, never in GitHub. Start with an unlisted stream. Check dropped frames, CPU/GPU, audio settings, actual playback and reconnection after network loss. Conduct an extended soak on the target host before public launch. No account keys are required by this dashboard and no stream is started by its server.
+
+## Data terms and audience safety
+Keep all source attribution visible and include provider links in the video description: https://open-meteo.com/ ; https://atmosphere.copernicus.eu/ ; https://www.rainviewer.com/ ; https://environment.data.gov.uk/flood-monitoring/doc/reference ; https://earthquakes.bgs.ac.uk/ . Link to the four relevant water-company live overflow pages and official warning services at https://www.gov.uk/check-flooding. Check each provider's current redistribution terms before public rebroadcast; free non-commercial API access does not automatically prove permission for every public rebroadcast scenario. RainViewer's terms describe personal, educational and small community use and require attribution. Open-Meteo's free tier is non-commercial and subject to limits. Keep the stream non-commercial, single backend instance, and do not promise nationwide coverage. NRW has a separate API portal that requires registration for a key; Scotland and NI are not connected in this release.
+
+## Rollback and recovery
+If deployment fails, revert to the preceding tested application commit or roll back the Railway deployment. If radar fails, the app falls back to explicitly labelled model precipitation. If the data API is disconnected, metrics become unavailable rather than zero, and connection warnings persist until a valid snapshot arrives. Map assets retry automatically. Keep browser and encoder running; the service does not encode or publish video itself.
+
+## Launch sign-off
+A successful integration test, live provider test or Docker rotation is not equivalent to a sustained OBS/YouTube test. Do not declare the public broadcast live until the target host and an unlisted stream have passed acceptance, and any required data permissions are confirmed.

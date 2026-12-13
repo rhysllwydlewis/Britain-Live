@@ -1,10 +1,10 @@
-# Britain Live — V1.4 weather graphics and radar resilience
+# Britain Live — V1.5 launch candidate
 
 Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime dependency installation; optional external radar tiles are enabled by default. Bundled dark vector basemap with GSHHG coastline and ONS 2022 administrative boundaries. Python 3.12+ standard library; browser Canvas and CSS. Not an official emergency alert service.
 
 ## Mandatory visual acceptance standard
 
-**The working broadcast must match or exceed the original design renders before it is considered finished.** V1.2 remains unsigned-off pending visual and live-feed acceptance. All contributors and coding agents must read [the visual acceptance specification](docs/VISUAL-ACCEPTANCE.md) before making changes. Verify against actual 1080p browser screenshots and continuous animation, not generated mock-ups or backend tests alone.
+**The working broadcast must match or exceed the original design renders before it is considered finished.** The V1.5 launch candidate has passed the full 1080p fixture suite; live Docker rotation and target OBS/Railway acceptance are separate gates. See the current [launch runbook](docs/LAUNCH-RUNBOOK.md). All contributors and coding agents must read [the visual acceptance specification](docs/VISUAL-ACCEPTANCE.md) before making changes. Verify against actual 1080p browser screenshots and continuous animation, not generated mock-ups or backend tests alone.
 
 
 [View all original reference renders](renders/) · [Primary visual benchmark](renders/clean-dashboard-original.png)
@@ -30,6 +30,10 @@ The new wind renderer uses Earth vector interpolation and a locally implemented 
 ## V1.4 — weather graphics
 
 Pinned local animated Meteocons icons, day/night-aware forecasts, model cloud haze and a refresh-safe radar frame cache. See [integration record](docs/OPEN-SOURCE-INTEGRATION-V14.md). The full browser and live-feed acceptance remain required.
+
+## V1.5 — launch candidate
+
+Recovering map downloads and feed connections, persistent connection warning, gzip JSON responses, a separate data-readiness endpoint, larger animated forecast icons and sharper coastlines. The new [production launch verification workflow](https://github.com/rhysllwydlewis/Britain-Live/actions/workflows/launch-verification.yml) builds the actual Docker image, uses real providers and captures a natural live rotation. The earlier [V1.5 integration run](https://github.com/rhysllwydlewis/Britain-Live/actions/runs/49143130719) passed fixture-based checks. See [launch runbook](docs/LAUNCH-RUNBOOK.md) for the latest acceptance gates and OBS steps. Older version notes below are historical, not the current implementation.
 
 ## Deploy to Railway
 
