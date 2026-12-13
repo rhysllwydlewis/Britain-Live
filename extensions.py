@@ -1,8 +1,13 @@
 """Additional independent public feeds; data is never inferred from an empty response."""
 import datetime as dt, re, csv, io, math
+from urllib.parse import urlencode,urlsplit
+import xml.etree.ElementTree as ET
 UTC=dt.timezone.utc
 EA='https://environment.data.gov.uk/flood-monitoring/'
 TRAFFIC='https://traffic.wales/feeds/incidents-events/rss.xml'
+TRAFFIC_NI='https://rss.trafficwatchni.com/trafficwatchni_incidents_rss.xml'
+MARINE='https://marine-api.open-meteo.com/v1/marine'
+SEA_SITES=(('Western Approaches',49.8,-6.8),('English Channel',50.2,-1.2),('Southern North Sea',52.1,2.1),('Cardigan Bay',52.3,-5.1),('Irish Sea',53.7,-5.1),('North Channel',55.1,-5.7),('Outer Hebrides',57.5,-8.5),('Northern North Sea',57.7,0.6),('Shetland waters',60.4,-1.9),('Celtic Sea',50.7,-8.2))
 
 REPD='https://assets.publishing.service.gov.uk/media/6af42ff0a4004bdbe54e54a5/REPD_Publication_Q3_2026.csv'
 def grid_latlon(e,n):
@@ -42,10 +47,46 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
                 k=str(s.get('stationReference') or s.get('@id') or identity)
                 row={**p,'id':k,'name':txt(s.get('label')) or k,'time':stamp,'value':value,'unit':'mAOD'}
                 if k not in out or stamp>out[k]['time']:out[k]=row
+        # The station listing may omit or cache inline latestReading. Join the
+        # documented latest-readings endpoint to the measure IDs instead.
+        if len(out)<max(1,len(items)//2):
+            readings=js(EA+'data/readings?stationType=TideGauge&unitName=mAOD&latest&_limit=1000').get('items')
+            if not isinstance(readings,list):raise ValueError('Invalid tide readings')
+            by_measure={}
+            for reading in readings:
+                if not isinstance(reading,dict):continue
+                ref=reading.get('measure')
+                if isinstance(ref,dict):ref=ref.get('@id')
+                if isinstance(ref,str):by_measure[ref.rsplit('/',1)[-1]]=reading
+            for s in items:
+                if not isinstance(s,dict):continue
+                measures=s.get('measures') or []
+                if isinstance(measures,dict):measures=[measures]
+                for m in measures:
+                    if not isinstance(m,dict):continue
+                    identity=m.get('@id','')
+                    if not isinstance(identity,str) or not identity.endswith('-mAOD'):continue
+                    reading=by_measure.get(identity.rsplit('/',1)[-1],{});stamp=iso(reading.get('dateTime'));value=num(reading.get('value'));p=point(s.get('lat'),s.get('long'))
+                    if not stamp or value is None or not p or not -300<=(now-dt.datetime.fromisoformat(stamp)).total_seconds()<=7200:continue
+                    k=str(s.get('stationReference') or s.get('@id') or identity)
+                    if k not in out or stamp>out[k]['time']:out[k]={**p,'id':k,'name':txt(s.get('label')) or k,'time':stamp,'value':value,'unit':'mAOD'}
         if not out:raise ValueError('No fresh tide gauge measurements')
         return sorted(out.values(),key=lambda r:r['name'])
-    def traffic():
-        entries=rss(fetch(TRAFFIC)); out={}
+    def marine():
+        params={'latitude':','.join(str(s[1]) for s in SEA_SITES),'longitude':','.join(str(s[2]) for s in SEA_SITES),'current':'wave_height,wave_period,wave_direction','timezone':'UTC','cell_selection':'sea','forecast_days':1}
+        response=js(MARINE+'?'+urlencode(params));out=[];now=dt.datetime.now(UTC)
+        if not isinstance(response,list) or len(response)!=len(SEA_SITES):raise ValueError('Unexpected marine sample count')
+        for (name,lat,lon),row in zip(SEA_SITES,response):
+            if not isinstance(row,dict):continue
+            current=row.get('current') or {};stamp=iso(current.get('time'));height=num(current.get('wave_height'));period=num(current.get('wave_period'));direction=num(current.get('wave_direction'))
+            if not stamp or height is None or height<0 or not -300<=(now-dt.datetime.fromisoformat(stamp)).total_seconds()<=7200:continue
+            out.append({'id':name,'name':name,'lat':lat,'lon':lon,'time':stamp,'value':height,'period':period if period is not None and period>0 else None,'direction':direction if direction is not None and 0<=direction<=360 else None})
+        if not out:raise ValueError('No fresh marine model samples')
+        return out
+    def road_feed(url,nation,strict_links=False):
+        raw=fetch(url);root=ET.fromstring(raw)
+        if root.tag.split('}')[-1].lower()=='rss' and not any(c.tag.split('}')[-1].lower()=='channel' for c in root):raise ValueError('Missing RSS channel')
+        entries=rss(raw);out={}
         for r in entries:
             title=txt(r.get('title')); key=r.get('guid') or r.get('link')
             if not title or not key:continue
@@ -53,9 +94,14 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
             if len(parts)==2:p=point(*parts)
             if not p:p=point(r.get('lat'),r.get('long') or r.get('lon'))
             stamp=iso(r.get('pubdate') or r.get('updated') or r.get('date'))
-            out[str(key)]={**p,'id':str(key),'name':title[:160],'time':stamp,'detail':txt(r.get('description'))[:280]}
+            link=r.get('link') or '';parts_url=urlsplit(link)
+            safe=parts_url.scheme=='https' and (parts_url.hostname or '').lower() in ('traffic.wales','www.traffic.wales','trafficwatchni.com','www.trafficwatchni.com')
+            if strict_links and not safe:continue
+            out[str(key)]={**p,'id':nation+':'+str(key),'name':title[:160],'time':stamp,'detail':txt(r.get('description'))[:280],'nation':nation,'url':link if safe else None}
         if entries and not out:raise ValueError('Unrecognised traffic feed')
         return list(out.values())
+    def traffic():return road_feed(TRAFFIC,'Wales')
+    def traffic_ni():return road_feed(TRAFFIC_NI,'Northern Ireland',True)
     def sites():
         raw=fetch(REPD)
         try:decoded=raw.decode('utf-8-sig')
@@ -74,5 +120,7 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
         if not out:raise ValueError('No operational REPD projects')
         return sorted(out.values(),key=lambda x:-x['value'])[:200]
     return {'energy_sites':(sites,86400,172800,'DESNZ REPD October 2026, published 13 Nov · OGL v3.0 · selected operational projects ≥20 MW · approximate locations, not live output'),
+            'marine':(marine,1800,5400,'Open-Meteo Marine API · model wave height and period at offshore samples · not navigational advice'),
+            'traffic_ni':(traffic_ni,600,1800,'DfI Traffic Information and Control Centre · TrafficWatchNI · trunk roads and motorways'),
             'coastal':(coast,900,3600,'This uses Environment Agency tide gauge data from the real-time data API (Beta) · OGL v3.0 · sampled stations'),
             'traffic':(traffic,600,1800,'Traffic Wales © Crown copyright · motorway and trunk-road notices · Wales only')}

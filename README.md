@@ -11,7 +11,11 @@ Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime de
 
 ![Original design benchmark — illustrative data](renders/clean-dashboard-original.png)
 
-## Current development — V1.9
+## Coverage expansion — V2.0
+
+The hard maximum is ten broadcast categories including the overview. Coastal now combines gauge observations and model waves; Transport combines Welsh and Northern Ireland regional notices. See [coverage scope, permissions and remaining blockers](docs/COVERAGE-V20.md).
+
+## Operations — V1.9
 
 Ten rotating scenes: the original seven including Energy & Power, plus daily weather outlook, coastal gauge observations and Welsh trunk-road disruption. New private-data [operations control centre](https://britain-live-production.up.railway.app/ops), SQLite polling journal, timed operator scene holds, major-report priority and watchdog. Selected REPD renewable projects are a dated installed-capacity map layer, not live generation. See [implementation, permissions and remaining launch gates](docs/OPERATIONS-V19.md). The earlier whole-repository audit is recorded in [WHOLE-REPO-AUDIT.md](docs/WHOLE-REPO-AUDIT.md). Verify the latest commit before declaring the expanded release ready.
 

@@ -25,6 +25,18 @@ class OperationsTests(unittest.TestCase):
   raw=b'Ref ID,Site Name,Technology Type,Installed Capacity (MWelec),Development Status (short),X-coordinate,Y-coordinate,Country\n1,Example Wind,Wind Onshore,50,Operational,400000,300000,England\n2,Future Wind,Wind Onshore,60,Under Construction,400000,300000,England\n'
   fn=extensions.create_feeds(lambda u:{},lambda u:raw,server.rss,server.iso,server.num,server.txt,server.point)['energy_sites'][0]
   rows=fn();self.assertEqual(len(rows),1);self.assertAlmostEqual(rows[0]['lon'],-2,places=1);self.assertGreater(rows[0]['lat'],52)
+ def test_cap_and_marine(self):
+  self.assertLessEqual(len(operations.SCENES),10)
+  raw=[{'current':{'time':server.now(),'wave_height':1.5,'wave_period':8,'wave_direction':240}} for _ in extensions.SEA_SITES]
+  fn=extensions.create_feeds(lambda u:raw,lambda u:b'',server.rss,server.iso,server.num,server.txt,server.point)['marine'][0]
+  self.assertEqual(len(fn()),10)
+  raw[0]['current']['wave_height']=-1
+  self.assertEqual(len(fn()),9)
+ def test_ni_links(self):
+  raw=b'<rss><channel><item><title>Notice</title><guid>one</guid><link>https://trafficwatchni.com/twni/traffic-news</link></item></channel></rss>'
+  fn=extensions.create_feeds(lambda u:{},lambda u:raw,server.rss,server.iso,server.num,server.txt,server.point)['traffic_ni'][0]
+  self.assertEqual(fn()[0]['nation'],'Northern Ireland')
+  self.assertTrue(fn()[0]['url'].startswith('https://trafficwatchni.com/'))
  def test_telemetry(self):
   with tempfile.TemporaryDirectory() as d,mock.patch.dict(os.environ,{'DATA_DIR':d,'NO_POLL':'0','DISABLE_CACHE':'0'}):
    operations.started('test');operations.finished('test',True,35,1,2)

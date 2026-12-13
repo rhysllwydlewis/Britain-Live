@@ -21,6 +21,8 @@ data['feeds']['sewage']['coverage']={n:{'status':'available','monitors':1,'activ
 def er(k,rr):data['feeds'][k]={'rows':rr,'status':'available','source':server.FEEDS[k][3],'fetchedAt':now,'history':[]}
 series=[{'id':str(i),'time':(dt.datetime.now(dt.timezone.utc)-dt.timedelta(minutes=(7-i)*30)).isoformat(),'value':30+i/2} for i in range(8)]
 er('coastal',[{'id':str(i),'name':n,'lat':lat,'lon':lon,'time':now,'value':v,'unit':'mAOD'} for i,(n,lat,lon,v) in enumerate([('Avonmouth',51.5,-2.7,2.4),('Plymouth',50.4,-4.1,-.6),('Liverpool',53.4,-3,1.9),('Dover',51.1,1.3,.8),('Aberdeen',57.1,-2.1,1.5),('Lerwick',60.1,-1.1,-.1),('Milford Haven',51.7,-5,1.4)])])
+er('marine',[{'id':'wave-'+str(i),'name':n,'lat':lat,'lon':lon,'time':now,'value':v,'period':8.5} for i,(n,lat,lon,v) in enumerate([('Irish Sea',53.7,-5.1,2.1),('Celtic Sea',50.7,-8.2,4.2),('North Channel',55.1,-5.7,1.2)])])
+er('traffic_ni',[{'id':'ni','name':'TEST — road notice','time':now,'detail':'Fixture, not live','url':'https://trafficwatchni.com/twni/traffic-news','nation':'Northern Ireland'}])
 er('traffic',[{'id':str(i),'name':'TEST — trunk road notice '+str(i),'time':now,'detail':'Example published incident — test data only',**({'lat':51.5+i*.05,'lon':-3.2} if i<2 else {})} for i in range(6)])
 er('energy_sites',[{'id':'site','name':'TEST — renewable project','time':now,'lat':54.0,'lon':-2.0,'value':600,'technology':'Wind Onshore'}])
 er('energy_demand',series);er('energy_frequency',[{**x,'value':49.95+i*.012} for i,x in enumerate(series)])
@@ -106,6 +108,7 @@ with sync_playwright() as p:
  for k in ['overview','weather','flood','quake','air','sewage']:
   if k!='overview':page.evaluate(f'setScene("{k}")');page.wait_for_timeout(1600)
   fits=page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');print(page.evaluate("[...document.querySelectorAll('#detail,#source,.scene,.overview-grid,.overview-card,.citystrip')].map(e=>[e.className,e.id,e.getBoundingClientRect().top,e.getBoundingClientRect().bottom])"));print(k,page.locator('#title').inner_text(),fits);assert fits,k;print('rail sizes',page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>[e.querySelector('h2').textContent,e.scrollHeight,e.clientHeight,e.getBoundingClientRect().bottom])"));assert page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].every(e=>e.scrollHeight<=e.clientHeight+2 && e.getBoundingClientRect().bottom<=document.querySelector('main').getBoundingClientRect().bottom)"), 'left rail clipping';page.screenshot(path=str(out/(k+'.png')))
+ assert page.evaluate('topics.length<=10 && new Set(topics).size===topics.length')
  page.evaluate('setScene("energy")');page.wait_for_function('!changing && scene==="energy"')
  for panel in range(6):
   page.evaluate(f'energyPanel={panel};started=performance.now()-{panel*12000};render()')
