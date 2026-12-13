@@ -95,7 +95,7 @@ def radar():
     out=[]
     for f in (d.get('radar') or {}).get('past',[]):
         t=f.get('time'); path=f.get('path')
-        if isinstance(t,int) and isinstance(path,str) and re.fullmatch(r'/v2/radar/\d+',path) and -120<=time.time()-t<=9000:
+        if isinstance(t,int) and isinstance(path,str) and re.fullmatch(r'/v2/radar/[A-Za-z0-9_-]{1,64}',path) and -120<=time.time()-t<=9000:
             out.append({'id':str(t),'time':iso(t),'path':path})
     if not out or time.time()-max(int(f['id']) for f in out)>2700:raise ValueError('No recent radar frames')
     return sorted(out,key=lambda f:f['id'])[-7:]

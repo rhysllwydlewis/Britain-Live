@@ -40,9 +40,9 @@ class Tests(unittest.TestCase):
  def test_radar_manifest(self):
   import time
   t=int(time.time())-300
-  raw={'host':'https://tilecache.rainviewer.com','radar':{'past':[{'time':t,'path':f'/v2/radar/{t}'},{'time':t,'path':'https://invalid.example'}]}}
+  raw={'host':'https://tilecache.rainviewer.com','radar':{'past':[{'time':t,'path':'/v2/radar/a7e66569eefb'},{'time':t,'path':'https://invalid.example'}]}}
   with mock.patch.object(server,'js',return_value=raw):
-   self.assertEqual(len(server.radar()),1);self.assertEqual(server.radar()[0]['id'],str(t))
+   self.assertEqual(len(server.radar()),1);self.assertEqual(server.radar()[0]['id'],str(t));self.assertEqual(server.radar()[0]['path'],'/v2/radar/a7e66569eefb')
  def test_radar_stale_or_invalid(self):
   import time
   t=int(time.time())-3600
