@@ -8,6 +8,12 @@ class Tests(unittest.TestCase):
   raw=[{'current':{'time':server.now(),'temperature_2m':8,'wind_speed_10m':10,'wind_direction_10m':270}} for _ in server.SITES]
   with mock.patch.object(server,'js',return_value=raw):
    rows=server.weather();self.assertEqual(len(rows),24);self.assertEqual(rows[0]['temp'],8)
+ def test_hourly_forecast(self):
+  import datetime as dt
+  now=dt.datetime.now(server.UTC); times=[(now+dt.timedelta(hours=i)).isoformat() for i in range(-1,8)]
+  raw=[{'current':{'time':server.now(),'temperature_2m':8},'hourly':{'time':times,'temperature_2m':[9]*9,'precipitation':[.4]*9,'weather_code':[61]*9}} for _ in server.SITES]
+  with mock.patch.object(server,'js',return_value=raw):
+   row=server.weather()[0];self.assertEqual(len(row['forecast']),6);self.assertEqual(row['forecast'][0]['code'],61);self.assertGreater(dt.datetime.fromisoformat(row['forecast'][0]['time']),now)
  def test_weather_grid(self):
   raw=[{'current':{'time':server.now(),'precipitation':1.2,'wind_speed_10m':18,'wind_direction_10m':240}} for _ in server.GRID]
   with mock.patch.object(server,'js',return_value=raw):
