@@ -172,7 +172,11 @@ def quakes():
         date=iso(r.get('pubdate') or r.get('updated') or r.get('date'))
         out.append(dict(p,id=r.get('guid') or r.get('link') or title+str(date),name=title,detail=desc[:240],magnitude=mag,time=date))
     if entries and not out: raise ValueError('Earthquake feed contains no recognisable coordinates')
-    return out
+    unique={}
+    for row in out:
+        old=unique.get(row['id'])
+        if old is None or (row.get('time') or '')>(old.get('time') or ''):unique[row['id']]=row
+    return sorted(unique.values(),key=lambda x:x.get('time') or '',reverse=True)
 
 def air():return model(True)
 
@@ -266,13 +270,13 @@ def store(k,rows):
     if isinstance(rows,dict): rows=rows['rows']
     with LOCK:
         previous=STATE.get(k,{}); old=SEEN.get(k); candidates=event_candidates(k,rows); ids={str(r['id'])+':'+str(r.get('time')) for r in candidates}
-        if old is not None:
+        if old is not None and not previous.get('error') and timestamp_current(previous.get('fetchedAt'),FEEDS[k][2]):
             for r in candidates:
                 token=str(r['id'])+':'+str(r.get('time'))
                 if token not in old and 'lat' in r and 'lon' in r and is_recent_event(k,r) and (not coverage or previous.get('coverage',{}).get(r.get('company'),{}).get('status')=='available') and (k!='powercuts' or (not previous.get('error') and source_fresh(previous.get('fetchedAt'),FEEDS[k][2]/60) and source_fresh(previous.get('coverage',{}).get(r.get('company'),{}).get('updated'),OUTAGE_MAX_AGE))):
                     EVENT.append(dict(r,topic=k,eventId=k+':'+token,detectedAt=now()))
         SEEN[k]=ids | (old or set())
-        if len(SEEN[k])>15000:SEEN[k]=ids
+        if len(SEEN[k])>15000:SEEN[k]=ids | {e['eventId'].split(':',1)[1] for e in EVENT if e.get('topic')==k}
         del EVENT[:-50]
         STATE[k]={'rows':rows,'fetchedAt':now(),'error':None,'source':FEEDS[k][3],**({'coverage':coverage} if coverage is not None else {})}
         if coverage is not None and {n for n,v in coverage.items() if v['status']=='available'} != {n for n,v in previous.get('coverage',{}).items() if v['status']=='available'}: HISTORY[k]=[]
@@ -329,11 +333,34 @@ def snapshot():
             status='pending' if not stamp and not d.get('error') else 'unavailable' if not stamp else 'stale' if d.get('error') or age>ttl else 'available'
             # A recent HTTP response does not make an old source observation current.
             at=dt.datetime.now(UTC)
+            if status=='available' and k in MODEL_MAX_AGE:
+                d={**d,'rows':[r for r in d['rows'] or [] if timestamp_current(r.get('time'),MODEL_MAX_AGE[k],at)]}
+                if not d['rows']:status='stale'
+            if status=='available' and k=='radar':
+                d={**d,'rows':[r for r in d['rows'] or [] if timestamp_current(r.get('time'),9000,at,120)]}
+                if not any(timestamp_current(r.get('time'),2700,at,120) for r in d['rows']):status='stale'
             if status=='available' and k in SOURCE_MAX_AGE:
                 measured=max((r['time'] for r in d['rows'] or [] if r.get('time')),default=None)
                 if not source_fresh(measured,SOURCE_MAX_AGE[k],at):status='stale'
             if status=='available' and k=='energy_forecast':
                 if not any(source_fresh(r.get('published'),1440,at) and r.get('time','')>at.isoformat() for r in d['rows'] or []):status='stale'
+            if k=='sewage' and d.get('rows') is not None and 'coverage' in d:
+                # The dataset may still be fetch-fresh while individual monitors age out.
+                # Keep unknown monitors, but never count their old status as active.
+                rows=[r if timestamp_current(r.get('updated'),OVERFLOW_MAX_AGE,at) else {**r,'status':None} for r in d['rows']]
+                coverage={}
+                reporting=set()
+                for name in OVERFLOW_PROVIDERS:
+                    v=dict(d['coverage'].get(name,{}))
+                    provider_rows=[r for r in rows if r.get('company')==name]
+                    if v.get('status')=='available' and status=='available' and any(timestamp_current(r.get('updated'),OVERFLOW_MAX_AGE,at) for r in provider_rows):
+                        reporting.add(name);v.update(monitors=len(provider_rows),active=sum(r.get('status')==1 for r in provider_rows))
+                    else:
+                        v.update(status='stale' if v.get('status')=='available' else v.get('status','unavailable'),monitors=None,active=None)
+                    coverage[name]=v
+                rows=[r for r in rows if r.get('company') in reporting]
+                d={**d,'rows':rows,'coverage':coverage}
+                if status=='available' and not reporting:status='stale'
             if k=='powercuts':
                 # A provider can age out between polls. Never keep its stale rows in
                 # a still-available partial feed, or report stale coverage as live.
@@ -349,7 +376,7 @@ def snapshot():
                 reporting={n for n,v in coverage.items() if v['status']=='available'}
                 d={**d,'coverage':coverage,'rows':[r for r in d['rows'] if r.get('company') in reporting] if d.get('rows') is not None else None}
                 if status=='available' and not reporting:status='stale'
-            result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':HISTORY.get(k,[])[:],'count':count(k,d['rows']) if d.get('rows') is not None and (k!='powercuts' or status=='available') else None}
+            result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':HISTORY.get(k,[])[:],'count':count(k,d['rows']) if d.get('rows') is not None and (k not in ('powercuts','sewage','weather','weather_grid','air','radar') or status=='available') else None}
         return {'generatedAt':now(),'feeds':result,'events':[e for e in EVENT if (dt.datetime.now(UTC)-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
 
 def broadcast_snapshot(snap):
@@ -369,6 +396,17 @@ def broadcast_snapshot(snap):
 
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self,*args,**kwargs):super().__init__(*args,directory=str(ROOT/'public'),**kwargs)
+    def list_directory(self,path):
+        self.send_error(404,'Not found')
+        return None
+    def do_HEAD(self):
+        self.do_GET()
+    def end_headers(self):
+        # HTML and executable assets must revalidate after a Railway rollout.
+        if u.urlsplit(self.path).path.endswith(('.html','.js','.css')) or u.urlsplit(self.path).path in ('/','/broadcast'):
+            self.send_header('Cache-Control','no-cache')
+        self.send_header('X-Content-Type-Options','nosniff')
+        super().end_headers()
     def do_GET(self):
         p=u.urlsplit(self.path).path
         if p in ('/api/live','/api/broadcast','/health','/ready'):
@@ -394,11 +432,13 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header('Vary','Accept-Encoding')
             if compress:self.send_header('Content-Encoding','gzip')
             self.send_header('Content-Length',str(len(b)));self.end_headers()
-            try:self.wfile.write(b)
+            try:
+                if self.command!='HEAD':self.wfile.write(b)
             except (BrokenPipeError,ConnectionResetError):pass
             return
         if p=='/broadcast':self.path='/index.html'
-        super().do_GET()
+        if self.command=='HEAD':super().do_HEAD()
+        else:super().do_GET()
 
 if __name__=='__main__':
     if os.getenv('NO_POLL')!='1':
