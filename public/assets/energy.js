@@ -99,7 +99,7 @@ const Energy=(()=>{
    ctx.fillStyle='#fff7ea';ctx.beginPath();ctx.moveTo(x+1,y-rad*.67);ctx.lineTo(x-rad*.47,y+.5);ctx.lineTo(x-.5,y+.5);ctx.lineTo(x-1,y+rad*.67);ctx.lineTo(x+rad*.47,y-.5);ctx.lineTo(x+.5,y-.5);ctx.closePath();ctx.fill();ctx.restore();
    if(spotlight||c.customers>=100)city(c.count>1?c.count+' nearby cuts':c.largest.name,fmt(c.customers)+' off',x,y);
   }
-  return mapped.length;
+  return clusters.length;
  }
  function coverageMap(){
   if(typeof EnergyNetworkAreas==='undefined')return;
@@ -122,7 +122,7 @@ const Energy=(()=>{
  }
  function legend(i,focus){
   const key=(title,items,note='')=>'<div class="legend-head">'+esc(title)+'</div><div class="energy-legend-keys">'+items.map(([colour,label])=>'<div><i style="background:'+colour+'"></i><span>'+esc(label)+'</span></div>').join('')+'</div>'+(note?'<div class="legend-note">'+esc(note)+'</div>':'');
-  const outage='<div class="energy-outage-key"><b>ϟ</b><div><strong>Power cuts</strong><small>'+esc(cov()?fmt(get('powercuts').length)+' reports · '+cov()+' / 7 UK networks':'Data unavailable')+'</small></div></div>';
+  const outage='<div class="energy-outage-key"><b>ϟ</b><div><strong>Power cuts</strong><small>'+esc(cov()?fmt(get('powercuts').length)+(get('powercuts').length===1?' report · ':' reports · ')+cov()+' / 7 UK networks':'Data unavailable')+'</small></div></div>';
   if(focus?.topic==='powercuts')return key('Reported power cuts',[],'Approximate locations · partial coverage')+outage;
   if(i===2)return key('Network coverage',[['#508c8e','Reporting area'],['#526678','Not reporting']],'Approximate network areas · not outage extent')+outage;
   if(i===3)return key('International flows',[['#66d1bf','Imports into GB'],['#b69ae8','Exports from GB']],'Schematic arrows · not cable routes')+outage;
