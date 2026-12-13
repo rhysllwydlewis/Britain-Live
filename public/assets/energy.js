@@ -75,5 +75,12 @@ const Energy=(()=>{
    for(const r of get('energy_regions')){const [x,y]=project(r.lon,r.lat),c=r.value<=100?'#69c6a1':r.value<=200?'#e1c16b':'#ec8d78';mapMarker('marker-air',x,y,23,c);city(r.name,fmt(r.value),x,y);}
   }
  }
- return {keys,panels,rail,view,map,latest,value,cov,renew};
+ function legend(i,focus){
+  const key=(title,items,note='')=>'<div class="legend-head">'+esc(title)+'</div><div class="energy-legend-keys">'+items.map(([colour,label])=>'<div><i style="background:'+colour+'"></i><span>'+esc(label)+'</span></div>').join('')+'</div>'+(note?'<div class="legend-note">'+esc(note)+'</div>':'');
+  if(focus?.topic==='powercuts'||i===2)return key('Reported power cuts',[['#ff986b','Customers off supply']],'Approximate locations · partial coverage');
+  if(i===3)return key('International flows',[['#66d1bf','Imports into GB'],['#b69ae8','Exports from GB']],'Schematic arrows · not cable routes');
+  if(i===5)return '<div class="legend-head">GB demand forecast</div><div class="legend-note">National series · no regional forecast overlay</div>';
+  return key('Regional carbon',[['#69c6a1','≤100'],['#e1c16b','101–200'],['#ec8d78','>200']],'Forecast gCO₂/kWh');
+ }
+ return {keys,panels,rail,view,map,legend,latest,value,cov,renew};
 })();
