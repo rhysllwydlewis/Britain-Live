@@ -1,4 +1,4 @@
-# Britain Live — V1.3 atmospheric rendering and map detail
+# Britain Live — V1.4 weather graphics and radar resilience
 
 Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime dependency installation; optional external radar tiles are enabled by default. Bundled dark vector basemap with GSHHG coastline and ONS 2022 administrative boundaries. Python 3.12+ standard library; browser Canvas and CSS. Not an official emergency alert service.
 
@@ -26,6 +26,10 @@ Reusable original SVG artwork, shared forecast symbols and render-aligned layout
 ## V1.3 — established open-source techniques
 
 The new wind renderer uses Earth vector interpolation and a locally implemented Canvas trail engine. Map labels avoid broadcast overlays and nearby active overflow markers show grouped counts. See [repository audit](docs/OPEN-SOURCE-AUDIT-V13.md) and [third-party notices](docs/THIRD-PARTY.md). Run `node checks/atmosphere_test.js` for deterministic unit checks. Live imagery and OBS visual sign-off remain outstanding.
+
+## V1.4 — weather graphics
+
+Pinned local animated Meteocons icons, day/night-aware forecasts, model cloud haze and a refresh-safe radar frame cache. See [integration record](docs/OPEN-SOURCE-INTEGRATION-V14.md). The full browser and live-feed acceptance remain required.
 
 ## Deploy to Railway
 

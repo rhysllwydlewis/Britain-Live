@@ -40,3 +40,7 @@ V1.1 includes 23 unique symbols and three independent panel SVGs, plus the exist
 ## V1.3
 
 `public/assets/atmosphere.js`: interpolated live wind trails, label collision placement and national overflow grouping. Static assets and existing boundary data remain unchanged. See [open-source audit](OPEN-SOURCE-AUDIT-V13.md) and [third-party notices](THIRD-PARTY.md).
+
+## V1.4
+
+Twelve locally hosted animated Meteocons SVGs (day/night clear and partly cloudy; overcast, fog, drizzle, sleet, rain, snow, thunderstorms, unavailable) are used in the forecast strip. See the MIT licence bundled alongside them. The existing SVG symbol set remains for topic and map markers. `atmosphere.js` also supplies sampled model cloud coverage and recent-complete radar frame selection; no new tile service.

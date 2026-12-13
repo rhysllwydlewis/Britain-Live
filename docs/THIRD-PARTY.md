@@ -32,3 +32,9 @@ THE SOFTWARE.
 
 - Wind.js (gijs/wind-js, Apache-2.0): Canvas particle field approach, no code copied from this repository.
 - UK Grid Atlas (jacobwright32/uk-grid-atlas, MIT licence file): offline dark basemap and scale-dependent marker hierarchy, no code or data copied from this repository.
+
+## Meteocons (Bas Milius, MIT)
+
+Twelve animated filled SVGs from upstream commit `0ccc40fcff96ac10e325b53d138fed27c4d18afa`, `production/fill/svg/`, are vendored under `public/assets/meteocons/`. The upstream MIT licence is included at `public/assets/meteocons/LICENSE.txt`. The icon selection and sizing are Britain Live code. https://github.com/basmilius/meteocons/tree/0ccc40fcff96ac10e325b53d138fed27c4d18afa/production/fill/svg
+
+OpenRadar (https://github.com/runopsrun/OpenRadar): studied its newest/adjacent-frame cache warming and graceful refresh approach; no OpenRadar code copied. Our bounded, fresh-frame selection is original code.
