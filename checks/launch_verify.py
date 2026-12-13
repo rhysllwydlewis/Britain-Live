@@ -40,6 +40,7 @@ def check():
         assert key in compact['feeds'],('Energy feed omitted from broadcast payload',key)
         assert compact['feeds'][key]['status']=='available',('Energy feed not ready',key)
         assert compact['feeds'][key]['rows']==live['feeds'][key]['rows'] or compact['feeds'][key]['fetchedAt']!=live['feeds'][key]['fetchedAt'],('Energy payload changed unexpectedly',key)
+    if os.getenv('GITHUB_SHA'):assert ready.get('revision')==os.environ['GITHUB_SHA'],('Wrong build revision',ready)
     report['energy_feed_status']={key:compact['feeds'][key]['status'] for key in energy_keys}
     report['powercut_coverage']=compact['feeds']['powercuts'].get('coverage',{})
     assert set(report['powercut_coverage'])=={'UK Power Networks','Northern Powergrid'},report['powercut_coverage']
