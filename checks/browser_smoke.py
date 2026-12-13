@@ -10,9 +10,10 @@ for i,r in enumerate(weather):
  r['forecast']=[dict(time=(dt.datetime.now(dt.timezone.utc).replace(minute=0,second=0,microsecond=0)+dt.timedelta(hours=j+1)).isoformat(),temp=8+i%5+j*.2,rain=.3*j,code=[61,61,3,2,3,61][j],isDay=0 if j>2 else 1) for j in range(6)]
 grid=[dict(id=n,name=n,lat=lat,lon=lon,time=now,wind=18+lat%5,direction=245+lat%15,rain=rain(lat,lon),cloud=min(100,40+rain(lat,lon)*24)) for n,lat,lon in server.GRID]
 rows={'weather':weather,'weather_grid':grid,'air':[dict(x,index=22+i%20,pm25=6+i%8,pm10=12+i%10,no2=18+i%15,ozone=37+i%20) for i,x in enumerate(weather)],'flood':[dict(id=str(i),name=n+' river area',lat=lat,lon=lon,time=now,severity=i%3+1,detail='Flood alert' if i%3==2 else 'Flood warning') for i,(n,lat,lon) in enumerate([site for site in server.SITES if site[0] in {'London','Manchester','Birmingham','Leeds','Newcastle','Bristol','Plymouth'}])],'quake':[dict(id='q',name='Example earthquake',lat=56.7,lon=-4,time=now,magnitude=2.1)],'sewage':[dict(id=str(i),name='Example watercourse '+str(i),lat=51.5+i*.03,lon=-.4,time=now,status=i%2) for i in range(8)]}
-for i,r in enumerate(rows['sewage']):r['company']=list(server.OVERFLOW_PROVIDERS)[min(i//3,2)];r['detail']=r['company']
+for i,r in enumerate(rows['sewage']):r['company']=list(server.OVERFLOW_PROVIDERS)[i%len(server.OVERFLOW_PROVIDERS)];r['detail']=r['company']
 for k,r in rows.items():data['feeds'][k]={'rows':r,'status':'available','count':len(r),'source':server.FEEDS[k][3],'fetchedAt':now,'history':[{'value':(server.history_value(k,r) or 0)+({'weather':2.8,'air':4,'flood':1,'quake':1,'sewage':2}.get(k,1))*((11-i)/11)*math.sin(i*.6+len(k)) if k in ('weather','air') else max(0,round((server.history_value(k,r) or 0)+({'flood':2,'quake':1,'sewage':3}.get(k,1))*((11-i)/11)*math.sin(i*.5+len(k)))),'time':(dt.datetime.now(dt.timezone.utc)-dt.timedelta(minutes=(11-i)*15)).isoformat()} for i in range(12)]}
-data['feeds']['sewage']['coverage']={n:{'status':'available' if i<3 else 'unavailable','monitors':([3,3,2][i]) if i<3 else None,'active':([2,1,1][i]) if i<3 else None} for i,n in enumerate(server.OVERFLOW_PROVIDERS)}
+data['feeds']['sewage']['configuredProviders']=list(server.OVERFLOW_PROVIDERS)
+data['feeds']['sewage']['coverage']={n:{'status':'available','monitors':1,'active':sum(r['status']==1 and r['company']==n for r in rows['sewage'])} for n in server.OVERFLOW_PROVIDERS}
 out=Path(sys.argv[1]) if len(sys.argv)>1 else Path('preview');out.mkdir(parents=True,exist_ok=True)
 base=Path('public'); script=(base/'app.js').read_text(); dark=(base/'assets/dark-map.js').read_text()
 # Production smoke tests read the committed ONS snapshot. A small explicit fixture is
@@ -87,6 +88,11 @@ with sync_playwright() as p:
  recovery.wait_for_function('geo.length>0 && darkMap.status==="ready" && active("weather")',timeout=45000)
  assert attempts['coast']>=2 and attempts['boundary']>=2,attempts
  print('Startup map assets recover automatically after HTTP 503',attempts,flush=True)
+ recovery.evaluate("data.feeds.sewage.history=[];render()")
+ assert recovery.locator('.provider-row').count()==len(server.OVERFLOW_PROVIDERS)
+ recovery.evaluate("data.feeds.sewage.status='stale';render()")
+ assert recovery.evaluate("[...document.querySelectorAll('.provider-row b')].every(e=>e.textContent==='—')")
+ print('Startup provider breakdown and stale provider values passed',flush=True)
  recovery.route('**/api/live',lambda route:route.fulfill(status=503,body='Temporary failure'))
  recovery.evaluate('poll()')
  recovery.wait_for_function('connectionDown && !active("weather")')

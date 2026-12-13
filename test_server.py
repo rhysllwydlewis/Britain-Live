@@ -60,7 +60,7 @@ class Tests(unittest.TestCase):
    if name=='Wessex Water':raise ValueError('offline')
    return [{'id':name,'status':1,'company':name}]
   with mock.patch.object(server,'overflow_company',side_effect=f):out=server.overflow()
-  self.assertEqual(len(out['rows']),3);self.assertIsNone(out['coverage']['Wessex Water']['active']);server.store('sewage',out);self.assertEqual(server.snapshot()['feeds']['sewage']['count'],3)
+  self.assertEqual(len(out['rows']),len(server.OVERFLOW_PROVIDERS)-1);self.assertIsNone(out['coverage']['Wessex Water']['active']);server.store('sewage',out);self.assertEqual(server.snapshot()['feeds']['sewage']['count'],len(server.OVERFLOW_PROVIDERS)-1)
  def test_coverage_change_resets_history_and_baselines(self):
   r={'id':'a','company':'Thames Water','status':1,'lat':52,'lon':-3,'time':server.now()}
   c={'Thames Water':{'status':'available'},'Wessex Water':{'status':'unavailable'}}

@@ -12,7 +12,11 @@ OVERFLOW_PROVIDERS={
  'Thames Water':OVERFLOW,
  'Wessex Water':'https://services.arcgis.com/3SZ6e0uCvPROr4mS/arcgis/rest/services/Wessex_Water_Storm_Overflow_Activity/FeatureServer/0',
  'Northumbrian Water':'https://services-eu1.arcgis.com/MSNNjkZ51iVh8yBj/arcgis/rest/services/Northumbrian_Water_Storm_Overflow_Activity_2_view/FeatureServer/0',
- 'South West Water':'https://services-eu1.arcgis.com/OMdMOtfhATJPcHe3/ArcGIS/rest/services/NEH_outlets_PROD/FeatureServer/0'}
+ 'South West Water':'https://services-eu1.arcgis.com/OMdMOtfhATJPcHe3/ArcGIS/rest/services/NEH_outlets_PROD/FeatureServer/0',
+ 'United Utilities':'https://services5.arcgis.com/5eoLvR0f8HKb7HWP/arcgis/rest/services/United_Utilities_Storm_Overflow_Activity/FeatureServer/0',
+ 'Anglian Water':'https://services3.arcgis.com/VCOY1atHWVcDlvlJ/arcgis/rest/services/stream_service_outfall_locations_view/FeatureServer/0',
+ 'Severn Trent Water':'https://services1.arcgis.com/NO7lTIlnxRMMG9Gw/arcgis/rest/services/Severn_Trent_Water_Storm_Overflow_Activity/FeatureServer/0',
+ 'Yorkshire Water':'https://services-eu1.arcgis.com/1WqkK5cDKUbF0CkH/arcgis/rest/services/Yorkshire_Water_Storm_Overflow_Activity/FeatureServer/0'}
 CACHE_PATH=Path(os.getenv('DATA_DIR','/tmp/britain-live'))/'history.json'
 LOCK=threading.RLock(); STATE={}; HISTORY={}; EVENT=[]; SEEN={}; STOP=threading.Event()
 
@@ -149,13 +153,15 @@ def air():return model(True)
 
 def overflow_company(company,url):
     out=[]; offset=0
+    oid='ObjectId' if company in ('South West Water','Anglian Water') else 'OBJECTID'
+    fields=oid+',Id,'+('company,status,statusStart,receivingWaterCourse,lastUpdated,latitude,longitude' if company=='South West Water' else 'Company,Status,StatusStart,ReceivingWaterCourse,LastUpdated,Latitude,Longitude')
     while True:
-        q=u.urlencode({'where':'1=1','outFields':('ObjectId,Id,company,status,statusStart,receivingWaterCourse,lastUpdated,latitude,longitude' if company=='South West Water' else 'OBJECTID,Id,Company,Status,StatusStart,ReceivingWaterCourse,LastUpdated,Latitude,Longitude'),'returnGeometry':'true','outSR':4326,'orderByFields':'ObjectId' if company=='South West Water' else 'OBJECTID','resultOffset':offset,'resultRecordCount':1000,'f':'json'})
+        q=u.urlencode({'where':'1=1','outFields':fields,'returnGeometry':'true','outSR':4326,'orderByFields':oid,'resultOffset':offset,'resultRecordCount':1000,'f':'json'})
         d=js(url+'/query?'+q); rows=d.get('features')
         if not isinstance(rows,list):raise ValueError('ArcGIS response missing features')
         for f in rows:
             a={k.lower():v for k,v in f.get('attributes',{}).items()}; g=f.get('geometry') or {}; p=point(a.get('latitude'),a.get('longitude')) or point(g.get('y'),g.get('x'))
-            status=num(a.get('status')); name=txt(a.get('receivingwatercourse') or a.get('id') or 'Monitor')
+            status=num(a.get('status')); status=status if status in (-1,0,1) else None; name=txt(a.get('receivingwatercourse') or a.get('id') or 'Monitor')
             out.append(dict(p,id=company+':'+str(a.get('id') or a.get('objectid')),name=name,detail=company,company=company,status=status,time=iso(a.get('statusstart')),updated=iso(a.get('lastupdated'))))
         if not d.get('exceededTransferLimit'):break
         if not rows or offset>25000: raise ValueError('Incomplete overflow pagination')
@@ -171,7 +177,7 @@ def overflow_company(company,url):
 
 def overflow():
     rows=[]; coverage={}
-    with cf.ThreadPoolExecutor(max_workers=4) as pool:
+    with cf.ThreadPoolExecutor(max_workers=min(8,len(OVERFLOW_PROVIDERS))) as pool:
         futures={pool.submit(overflow_company,name,url):name for name,url in OVERFLOW_PROVIDERS.items()}
         for f in cf.as_completed(futures):
             name=futures[f]
@@ -182,7 +188,7 @@ def overflow():
     if not any(v['status']=='available' for v in coverage.values()):raise ValueError('All overflow providers unavailable')
     return {'rows':sorted(rows,key=lambda r:r['id']),'coverage':coverage}
 
-FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(floods,300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream • indicative EDM • reporting regions only')}
+FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(floods,300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream • CC BY 4.0 • indicative EDM • reporting regions only')}
 
 if os.getenv('ENABLE_RAINVIEWER','1')=='1':
     FEEDS['radar']=(radar,600,1800,'Weather data by RainViewer · https://www.rainviewer.com/ · past radar frames')
@@ -269,7 +275,7 @@ def snapshot():
         for k,(_,_,ttl,source) in FEEDS.items():
             d=STATE.get(k,{'rows':None,'fetchedAt':None,'error':None,'source':source}); stamp=d.get('fetchedAt'); age=(dt.datetime.now(UTC)-dt.datetime.fromisoformat(stamp)).total_seconds() if stamp else None
             status='pending' if not stamp and not d.get('error') else 'unavailable' if not stamp else 'stale' if d.get('error') or age>ttl else 'available'
-            result[k]={**d,'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':HISTORY.get(k,[])[:],'count':count(k,d['rows']) if d.get('rows') is not None else None}
+            result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':HISTORY.get(k,[])[:],'count':count(k,d['rows']) if d.get('rows') is not None else None}
         return {'generatedAt':now(),'feeds':result,'events':[e for e in EVENT if (dt.datetime.now(UTC)-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
 
 class Handler(SimpleHTTPRequestHandler):

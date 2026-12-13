@@ -29,3 +29,6 @@ main{grid-template-columns:585px 770px 565px}.left-rail{padding:13px 9px 13px 16
 
 /* Launch polish: larger visible artwork without increasing forecast row height. */
 .forecast-strip .forecast-icon{transform:scale(1.48)}#radarcaption a{color:inherit;text-decoration:underline;text-underline-offset:2px}.connection-lost{color:#ffbf8b!important}
+
+/* Eight providers, real startup breakdown and compact provider tables. */
+.company-strip{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:5px}.company-strip b{font-size:18px}.provider-breakdown{display:grid;gap:5px;align-content:center;flex:1;min-height:0;padding:5px 0}.provider-row{display:grid;grid-template-columns:115px minmax(0,1fr) 36px;gap:8px;align-items:center;font-size:14px;color:#c9d9e5}.provider-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.provider-row b{text-align:right;font-size:16px;color:#e7eef7}.provider-track{height:8px;background:#263849;border-radius:2px;overflow:hidden}.provider-track i{display:block;height:100%;background:#c5a1d9;border-radius:2px}.right[data-view=sewage] .tr{min-height:31px;font-size:14px}.right[data-view=sewage] .tr b{font-size:16px}.right[data-view=sewage] .table{margin-top:8px}

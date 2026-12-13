@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/launch-verification.yml'
       - 'checks/launch_verify.py'
+      - 'server.py'
+      - 'public/**'
 permissions:
   contents: read
 jobs:
