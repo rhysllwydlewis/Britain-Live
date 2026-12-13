@@ -300,5 +300,23 @@ with sync_playwright() as p:
  recovery.evaluate('setScene("traffic")')
  wait_for(recovery,'!changing&&scene==="traffic"')
  print('Asynchronous scene transition failure recovers and rotation continues',flush=True)
+ # Simultaneous upstream failure is not a browser disconnect. Preserve the
+ # map, the ten categories and the unavailable state instead of inventing zeroes.
+ recovery.evaluate("""()=>{window.fetch=async()=>({ok:true,json:async()=>({...data,events:[],control:null})});for(const f of Object.values(data.feeds))f.status='unavailable';data.events=[];queue=[];manualControl=null;focus=null;updateRadar();render();}""")
+ for k in ('overview','weather','flood','quake','air','sewage','energy','outlook','coastal','traffic'):
+  recovery.evaluate('k=>setScene(k)',k)
+  wait_for(recovery,'k=>!changing&&scene===k',arg=k)
+  assert recovery.evaluate('!connectionDown && topics.length===10 && !Object.keys(data.feeds).some(active)'),k
+  assert recovery.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom<=document.querySelector("#source").getBoundingClientRect().top+2'),('degraded detail',k)
+  assert recovery.evaluate('[...document.querySelectorAll(".railpanel,.broadcast-panel")].every(e=>e.scrollHeight<=e.clientHeight+2&&e.scrollWidth<=e.clientWidth+2)'),('degraded rail',k)
+  if k=='energy':
+   assert recovery.evaluate('Energy.outages(performance.now(),true)===0')
+   for pidx in range(6):
+    recovery.evaluate('i=>{energyPanel=i;started=performance.now()-i*12000;render()}',pidx)
+    assert recovery.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2'),('degraded energy',pidx)
+    recovery.screenshot(path=str(out/('degraded-energy-'+str(pidx)+'.png')))
+  else:recovery.screenshot(path=str(out/('degraded-'+k+'.png')))
+ print('All ten categories and six energy panels survive complete upstream data failure without false live markers or clipping',flush=True)
+ assert not errors2,errors2
  b.close()
 httpd.shutdown();httpd.server_close()

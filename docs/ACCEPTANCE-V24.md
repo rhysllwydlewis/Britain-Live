@@ -18,3 +18,5 @@ A render exception inside the asynchronous scene-transition callback could leave
 
 ## Decision
 A deployed working web application and a passed fixture integration do not equal unrestricted public broadcast acceptance. Treat the above as independent gates. No category added, no paid resource provisioned, no source thresholds relaxed.
+
+Latest V2.3 real upstream probe [49181588407](https://github.com/rhysllwydlewis/Britain-Live/actions/runs/49181588407) returned available core weather/energy feeds, 13,872 reporting-region overflow monitors with Wessex unavailable, and NI traffic rejected by its source schema/link checks. Official Wessex catalogue still points to the same Stream layer; no alternative verified current dataset was found. Independent NI RSS fetch was unreachable; preserve its existing link/identity validation and report rejected-record counts for troubleshooting. Do not infer an all-clear. Added controlled complete-provider-failure visual captures for every category and energy panel; this is distinct from the real degraded motion run.

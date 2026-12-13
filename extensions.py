@@ -86,19 +86,21 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
     def road_feed(url,nation,strict_links=False):
         raw=fetch(url);root=ET.fromstring(raw)
         if root.tag.split('}')[-1].lower()=='rss' and not any(c.tag.split('}')[-1].lower()=='channel' for c in root):raise ValueError('Missing RSS channel')
-        entries=rss(raw);out={}
+        entries=rss(raw);out={};missing_identity=0;rejected_links=0
         for r in entries:
             title=txt(r.get('title')); key=r.get('guid') or r.get('link')
-            if not title or not key:continue
+            if not title or not key:
+                missing_identity+=1;continue
             p={}; parts=r.get('point','').split()
             if len(parts)==2:p=point(*parts)
             if not p:p=point(r.get('lat'),r.get('long') or r.get('lon'))
             stamp=iso(r.get('pubdate') or r.get('updated') or r.get('date'))
             link=r.get('link') or '';parts_url=urlsplit(link)
             safe=parts_url.scheme=='https' and (parts_url.hostname or '').lower() in ('traffic.wales','www.traffic.wales','trafficwatchni.com','www.trafficwatchni.com')
-            if strict_links and not safe:continue
+            if strict_links and not safe:
+                rejected_links+=1;continue
             out[str(key)]={**p,'id':nation+':'+str(key),'name':title[:160],'time':stamp,'detail':txt(r.get('description'))[:280],'nation':nation,'url':link if safe else None}
-        if entries and not out:raise ValueError('Unrecognised traffic feed')
+        if entries and not out:raise ValueError(f'Unrecognised traffic feed: {len(entries)} entries, {missing_identity} missing title/identity, {rejected_links} non-approved links')
         return list(out.values())
     def traffic():return road_feed(TRAFFIC,'Wales')
     def traffic_ni():return road_feed(TRAFFIC_NI,'Northern Ireland',True)
