@@ -42,7 +42,7 @@ server.snapshot=lambda: data
 httpd=server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler)
 threading.Thread(target=httpd.serve_forever,daemon=True).start()
 origin='http://127.0.0.1:'+str(httpd.server_address[1])
-for path,kind in [('/broadcast','text/html'),('/health','application/json'),('/ready','application/json'),('/api/live','application/json'),('/api/broadcast','application/json'),('/assets/atmosphere.js','javascript'),('/assets/uk-boundaries-2022.json','application/json'),('/assets/meteocons/rain.svg','image/svg+xml')]:
+for path,kind in [('/broadcast','text/html'),('/health','application/json'),('/ready','application/json'),('/api/live','application/json'),('/api/broadcast','application/json'),('/assets/atmosphere.js','javascript'),('/assets/energy.js','javascript'),('/assets/energy-network-areas.js','javascript'),('/assets/uk-boundaries-2022.json','application/json'),('/assets/meteocons/rain.svg','image/svg+xml')]:
  if path.endswith('uk-boundaries-2022.json') and os.environ.get('BOUNDARY_FIXTURE'):continue
  with urllib.request.urlopen(origin+path,timeout=10) as response:
   assert response.status==200 and kind in response.headers.get('Content-Type',''), (path,response.headers)
@@ -90,9 +90,27 @@ with sync_playwright() as p:
   assert page.evaluate("[...document.querySelectorAll('.railpanel')].every(e=>e.scrollHeight<=e.clientHeight+2 && e.scrollWidth<=e.clientWidth+2)"),('energy rail',panel)
   assert page.evaluate('typeof EnergyNetworkAreas!=="undefined" && EnergyNetworkAreas.length===7'), 'missing network coverage geometry'
   assert page.evaluate('document.querySelector("#legend .energy-outage-key")?.textContent.includes("1 report ·")'), ('outage legend missing',panel)
-  assert page.evaluate('(i)=>Energy.map(i,performance.now())===1',panel), ('mapped outage layer missing',panel)
+  # Inspect the actual animation path; not a manual invocation of Energy.map.
+  assert page.evaluate('typeof Energy.outages==="function" && markerRects.some(r=>r.w>=35)'), ('mapped outage layer missing',panel)
   page.screenshot(path=str(out/f'energy-{panel}.png'))
  assert page.evaluate('Energy.cov()===2 && Energy.renew()===54')
+ # Stress the real layout with five large outages, including an unmapped report.
+ page.evaluate("""() => {
+  const f=data.feeds.powercuts;
+  f.rows=[...Array(5)].map((_,i)=>({id:'crowd-'+i,name:'Long regional power cut '+i,company:'Northern Powergrid',customers:1500-i*200,lat:53.8+i*.05,lon:-1.1,time:new Date().toISOString()}));
+  delete f.rows[4].lat;delete f.rows[4].lon;energyPanel=2;started=performance.now()-24000;render();
+ }""")
+ page.wait_for_timeout(200)
+ assert page.locator('#legend .energy-outage-key').inner_text().find('1 unmapped')>=0
+ assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2')
+ assert page.locator('.energy-coverage-note').is_visible()
+ page.screenshot(path=str(out/'energy-outages-crowded.png'))
+ # Stale rows can remain in an API response for diagnostics, but never on the map.
+ page.evaluate('data.feeds.powercuts.status="stale";render()')
+ assert 'Data unavailable' in page.locator('#legend .energy-outage-key').inner_text()
+ assert page.evaluate('Energy.outages(performance.now(),true)===0')
+ page.screenshot(path=str(out/'energy-outages-stale.png'))
+ page.evaluate('data.feeds.powercuts.status="available";render()')
  print('All six energy sub-scenes and actual fixture totals passed',flush=True)
  page.evaluate('setScene("flood")');page.wait_for_function('!changing && scene==="flood"');page.evaluate('started=performance.now()-12000');page.wait_for_function('weatherPhase===1 && target.z===2');assert page.locator('#mapnote').inner_text().startswith('Existing warning area');page.evaluate('started=performance.now()-25000');page.wait_for_function('weatherPhase===2 && target.z<1');print('existing-event map tour and return passed')
  page.evaluate('setScene("quake",{topic:"quake",name:"Example incident",time:new Date().toISOString(),lat:56.7,lon:-4,magnitude:2.1})');page.wait_for_timeout(1700);assert page.locator('#title').inner_text()=='Example incident';assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');page.screenshot(path=str(out/'incident.png'));page.evaluate('started=performance.now()-duration-100');page.wait_for_timeout(850);assert page.locator('#title').inner_text()!='Example incident';print('automatic rotation resumed');
