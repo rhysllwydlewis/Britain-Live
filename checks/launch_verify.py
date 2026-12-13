@@ -72,9 +72,9 @@ def check():
             info=page.evaluate("""()=>({scene,energyPanel,changing,focus:!!focus,connectionDown,radar:!!radarFrameLabel,wind:windTrails.size,cloud:cloudHasData,frame:performance.now(),feed:document.getElementById('feedstatus').textContent,overflow:[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>Math.max(0,e.scrollHeight-e.clientHeight,e.scrollWidth-e.clientWidth)),detailFits:document.querySelector('#detail').getBoundingClientRect().bottom<=document.querySelector('#source').getBoundingClientRect().top+2})""")
             if info['radar']:report['radar_loaded']=True
             assert not info['connectionDown'],info
-            if not info['changing'] and info['scene']=='energy':
-                assert max(info['overflow'],default=0)<=2,('Energy rail clipping',info)
-                assert info['detailFits'],('Energy detail clipping',info)
+            if not info['changing']:
+                assert max(info['overflow'],default=0)<=2,('Broadcast rail clipping',info)
+                assert info['detailFits'],('Broadcast detail clipping',info)
             if not info['changing'] and not info['focus'] and info['scene'] not in report['scenes']:
                 report['scenes'].append(info['scene'])
                 page.screenshot(path=str(out/(info['scene']+'.png')))
@@ -90,6 +90,8 @@ def check():
         fps=page.evaluate("""()=>new Promise(resolve=>{let t=[],start=performance.now();function f(n){t.push(n);if(n-start<3000)requestAnimationFrame(f);else resolve({frames:t.length,elapsed:n-start})}requestAnimationFrame(f)})""")
         report['sample_fps']=round(fps['frames']*1000/fps['elapsed'],1)
         report['final_feed_status']=page.locator('#feedstatus').inner_text()
+        report['render_errors']=page.evaluate('renderErrorsTotal')
+        assert report['render_errors']==0,report['render_errors']
         browser.close()
         assert not report['errors'],report['errors']
         assert report['sample_fps']>=25,report['sample_fps']

@@ -47,7 +47,8 @@ boundary=json.loads(boundary_file.read_text())
 # The only simulated inputs are provider data and radar tiles.
 import urllib.request, hashlib
 server.snapshot=lambda: data
-httpd=server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler)
+os.environ['DISABLE_CACHE']='1'
+httpd=server.BoundedHTTPServer(('127.0.0.1',0),server.Handler)
 threading.Thread(target=httpd.serve_forever,daemon=True).start()
 origin='http://127.0.0.1:'+str(httpd.server_address[1])
 for path,kind in [('/broadcast','text/html'),('/ops','text/html'),('/assets/extras.js','javascript'),('/assets/broadcast-policy.js','javascript'),('/assets/ops.js','javascript'),('/health','application/json'),('/ready','application/json'),('/api/live','application/json'),('/api/broadcast','application/json'),('/assets/atmosphere.js','javascript'),('/assets/energy.js','javascript'),('/assets/energy-network-areas.js','javascript'),('/assets/uk-boundaries-2022.json','application/json'),('/assets/meteocons/rain.svg','image/svg+xml')]:
@@ -290,5 +291,14 @@ with sync_playwright() as p:
  wait_for(recovery,'n=>renderFailures===0&&framesRendered>n',arg=before,timeout=8000)
  assert recovery.evaluate('performance.now()-lastGoodFrame<2000')
  print('Completed-frame watchdog and bounded render retry recover without reloading',flush=True)
+ # A thrown render inside the asynchronous scene transition must not leave
+ # the rotation permanently locked or its opacity faded.
+ before=recovery.evaluate('renderErrorsTotal')
+ recovery.evaluate("""()=>{const original=render;render=()=>{render=original;throw Error('Injected transition failure');};setScene('coastal');}""")
+ wait_for(recovery,'n=>renderErrorsTotal>n&&!changing&&!pendingRender&&scene==="coastal"',arg=before,timeout=8000)
+ assert recovery.evaluate('!document.querySelector("#scene").classList.contains("fade")')
+ recovery.evaluate('setScene("traffic")')
+ wait_for(recovery,'!changing&&scene==="traffic"')
+ print('Asynchronous scene transition failure recovers and rotation continues',flush=True)
  b.close()
 httpd.shutdown();httpd.server_close()

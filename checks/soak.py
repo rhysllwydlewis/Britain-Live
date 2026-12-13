@@ -53,14 +53,14 @@ with sync_playwright() as pw,pw.chromium.launch(args=['--no-sandbox','--enable-p
  while time.monotonic()<deadline:
   sample={'timestamp':time.time(),'errors':list(errors)};reasons=[]
   try:
-   sample.update(page.evaluate("""()=>({scene,phase:weatherPhase,energyPanel,connectionDown,frameAge:performance.now()-lastGoodFrame,framesRendered,renderFailures,heap:performance.memory?.usedJSHeapSize??null,clipping:document.querySelector('#scene').scrollHeight-document.querySelector('#scene').clientHeight,feeds:Object.fromEntries(Object.entries(data.feeds).map(([k,v])=>[k,v.status])),monitor:window.__soak??null})"""))
+   sample.update(page.evaluate("""()=>({scene,phase:weatherPhase,energyPanel,connectionDown,frameAge:performance.now()-lastGoodFrame,framesRendered,renderFailures,renderErrorsTotal,heap:performance.memory?.usedJSHeapSize??null,clipping:document.querySelector('#scene').scrollHeight-document.querySelector('#scene').clientHeight,feeds:Object.fromEntries(Object.entries(data.feeds).map(([k,v])=>[k,v.status])),monitor:window.__soak??null})"""))
    h=health();sample['health']=h
    if h.get('revision')!=revision:reasons.append('deployment_changed')
    if loads>1:reasons.append('unexpected_reload')
    if sample['frameAge']>15000:reasons.append('frame_stall')
    if sample['clipping']>2 or sample['monitor'] and sample['monitor']['clipped']>0:reasons.append('clipping')
    if sample['connectionDown']:reasons.append('connection_lost')
-   if sample['renderFailures'] or sample['monitor'] and sample['monitor']['errors']:reasons.append('render_failure')
+   if sample['renderFailures'] or sample['renderErrorsTotal'] or sample['monitor'] and sample['monitor']['errors']:reasons.append('render_failure')
    if sample['monitor'] is None:reasons.append('monitor_lost')
    else:
     scenes.update(sample['monitor']['seen']);panels.update(sample['monitor']['panels']);max_gap=max(max_gap,sample['monitor']['maxGap'])

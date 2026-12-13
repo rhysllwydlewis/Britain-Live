@@ -11,6 +11,10 @@ Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime de
 
 ![Original design benchmark — illustrative data](renders/clean-dashboard-original.png)
 
+## Release candidate — V2.4
+
+Final acceptance separates real-provider readiness from degraded-service rendering checks, verifies exact revision and catches asynchronous scene-transition errors. See [launch decision record](docs/ACCEPTANCE-V24.md). No new categories.
+
 ## Production readiness — V2.3
 
 Bounded HTTP concurrency, source-aware rate-limit backoff, reduced history write frequency, worker diagnostics, explicit storage durability, stronger browser recovery and restricted browser content policy. See [production acceptance](docs/PRODUCTION-V23.md). The ten-category limit remains in place.

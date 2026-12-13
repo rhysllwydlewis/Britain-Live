@@ -13,6 +13,7 @@ p.add_argument('--url',required=True)
 p.add_argument('--out',default='evidence/motion')
 p.add_argument('--seconds',type=int,default=370)
 p.add_argument('--revision',default=None)
+p.add_argument('--allow-degraded',action='store_true',help='Verify presentation during provider failure; NOT data readiness acceptance')
 args=p.parse_args()
 out=Path(args.out);out.mkdir(parents=True,exist_ok=True)
 frames=out/'frames';frames.mkdir(exist_ok=True)
@@ -83,9 +84,11 @@ try:
     page.on('pageerror',lambda e:report['browser_errors'].append(str(e)))
     page.on('response',lambda r:report['failed_assets'].append({'url':r.url,'status':r.status}) if r.status>=400 and args.url.rstrip('/') in r.url and '/assets/' in r.url else None)
     page.goto(args.url.rstrip('/')+'/broadcast',wait_until='load',timeout=60000)
-    wait_for(page,'typeof darkMap!=="undefined" && darkMap.status==="ready" && geo.length>0 && active("weather")',timeout=60000)
+    wait_for(page,'typeof darkMap!=="undefined" && darkMap.status==="ready" && geo.length>0 && framesRendered>0'+('' if args.allow_degraded else ' && active("weather")'),timeout=60000)
+    report['degraded_mode']=args.allow_degraded
+    report['initial_feeds']=page.evaluate('Object.fromEntries(Object.entries(data.feeds).map(([k,v])=>[k,v.status]))')
     report['release']=page.locator('meta[name="britain-live-release"]').get_attribute('content')
-    assert report['release']=='2.3-production',report['release']
+    assert report['release']=='2.4-acceptance',report['release']
     # Start as close to the beginning of the natural overview as possible.
     page.evaluate(monitor)
     start=time.monotonic()
@@ -98,11 +101,16 @@ try:
         page.wait_for_timeout(1250)
     report['audit']=page.evaluate('window.motionAudit')
     report['final_status']=page.locator('#feedstatus').inner_text()
+    report['render_errors']=page.evaluate('renderErrorsTotal')
+    report['final_feeds']=page.evaluate('Object.fromEntries(Object.entries(data.feeds).map(([k,v])=>[k,v.status]))')
+    report['connection_down']=page.evaluate('connectionDown')
     browser.close()
     if args.revision:assert deployed_revision()==args.revision,'Deployment changed during motion audit'
-    assert len(report['audit']['scenes'])>=10,report['audit']['scenes']
+    assert len([k for k in report['audit']['scenes'] if ':' not in k])==10,report['audit']['scenes']
     assert len(report['audit']['energyPanels'])==6,report['audit']['energyPanels']
-    assert report['audit']['zoomFrames']>0
+    if not args.allow_degraded:assert report['audit']['zoomFrames']>0
+    assert report['render_errors']==0,report['render_errors']
+    assert not report['connection_down']
     assert not report['browser_errors'],report['browser_errors']
     assert not report['failed_assets'],report['failed_assets']
     assert not report['audit']['violations'],report['audit']['violations']
