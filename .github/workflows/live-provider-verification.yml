@@ -1,0 +1,31 @@
+name: Live provider verification
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/live-provider-verification.yml'
+      - 'checks/live_providers.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify actual upstream responses with production parsers
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/commit.txt
+          python checks/live_providers.py evidence/live-providers.json
+      - name: Preserve provider evidence even on partial failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-provider-evidence-${{ github.sha }}
+          path: evidence/
+          retention-days: 30
