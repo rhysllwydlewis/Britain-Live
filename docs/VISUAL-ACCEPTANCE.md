@@ -4,14 +4,16 @@
 
 ## Reference images
 
-The four original AI-generated concept renders are the visual benchmark, not live data or screenshots of the implemented application. The two cleaner broadcast concepts take precedence over the earlier, more heavily styled concepts. The intended reference paths are:
+The four original AI-generated concept renders are the visual benchmark, not live data or screenshots of the implemented application. The two cleaner broadcast concepts take precedence over the earlier, more heavily styled concepts. The original full-resolution PNGs are committed in this repository:
 
-- `renders/clean-dashboard-original.png` — primary design benchmark: central detailed UK map, restrained broadcast panels on both sides, data-rich charts, readable headlines.
-- `renders/clean-broadcast-original.png` — alternative layout: large map left, stacked data panels right, restrained styling.
-- `renders/control-room-original.png` — earlier composition and map detail reference.
-- `renders/weather-original.png` — earlier radar and regional detail reference.
+- [clean-dashboard-original.png](../renders/clean-dashboard-original.png) — primary design benchmark: central detailed UK map, restrained broadcast panels on both sides, data-rich charts, readable headlines.
+- [clean-broadcast-original.png](../renders/clean-broadcast-original.png) — alternative layout: large map left, stacked data panels right, restrained styling.
+- [control-room-original.png](../renders/control-room-original.png) — earlier composition and map detail reference.
+- [weather-original.png](../renders/weather-original.png) — earlier radar and regional detail reference.
 
-These are intended local paths; confirm the original PNGs are actually committed before relying on them. The surrounding YouTube chrome, sample counts and dates in the concepts are illustrative only. Never recreate YouTube player controls, engagement metrics, chat, branding, or sample statistics inside the actual broadcast.
+The four PNGs were transferred without resizing or recompression and their Git blob hashes match the originals. The surrounding YouTube chrome, sample counts and dates in the concepts are illustrative only. Never recreate YouTube player controls, engagement metrics, chat, branding, or sample statistics inside the actual broadcast.
+
+![Primary visual benchmark — original design render](../renders/clean-dashboard-original.png)
 
 ## Non-negotiable broadcast requirements
 
