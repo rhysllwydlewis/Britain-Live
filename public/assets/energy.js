@@ -38,7 +38,7 @@ const Energy=(()=>{
   return '<div class="energy-mix"><div class="energy-stack">'+a.filter(x=>x.value>0).map(x=>`<i style="flex:${x.value};background:${palette[x.id]||palette.other}">${x.value>=24?esc(names[x.id]||x.id)+' '+num(x.value,0)+'%':''}</i>`).join('')+'</div><div class="energy-mix-key">'+a.map(x=>`<span><i style="background:${palette[x.id]||palette.other}"></i>${esc(names[x.id]||x.id)} <b>${num(x.value,1)}%</b></span>`).join('')+'</div></div>';
  }
  function rail(){
-  return panel('ELECTRICITY DEMAND','Great Britain',`<div class="energy-national">${stat('Latest national demand',num(value('energy_demand')),'GW',stamp('energy_demand'))}<div class="energy-stat-pair">${stat('Renewables',num(renew(),0),'%',stamp('energy_mix'))}${stat('Customers off supply',cov()?num(sum(get('powercuts'),'customers'),0):'—','',cov()+' / 2 operators · partial GB')}</div></div>`)+panel('GRID FREQUENCY','Elexon',gauge())+panel('GENERATION MIX','Carbon Intensity API',mix()+'<p class="railnote">Modelled supply mix · '+esc(stamp('energy_mix'))+'</p>');
+  return panel('ELECTRICITY DEMAND','Great Britain',`<div class="energy-national">${stat('Latest national demand',num(value('energy_demand')),'GW',stamp('energy_demand'))}<div class="energy-stat-pair">${stat('Renewables',num(renew(),0),'%',stamp('energy_mix'))}${stat('Customers off supply',cov()?num(sum(get('powercuts'),'customers'),0):'—','',cov()+' / 7 UK networks')}</div></div>`)+panel('GRID FREQUENCY','Elexon',gauge())+panel('GENERATION MIX','Carbon Intensity API',mix()+'<p class="railnote">Modelled supply mix · '+esc(stamp('energy_mix'))+'</p>');
  }
  function bars(items,unit,colour='#4daeb5'){
   if(!items.length)return missing();
@@ -50,7 +50,7 @@ const Energy=(()=>{
   if(focus?.topic==='powercuts'){title=focus.name;summary=big(fmt(focus.customers),'customers','Power cut · '+focus.company);detail='<div class="callout">Reported '+esc(when(focus.time))+(focus.etr&&Date.parse(focus.etr)>Date.now()?'<br>Estimated restoration: '+esc(when(focus.etr)):'')+'</div>'+incidentContext(focus);note='Reported location';legend='Power cut · approximate location';}
   else if(i===0){summary=big(num(value('energy_demand')),'GW','National demand · '+stamp('energy_demand'));detail='<h2 class="energy-subtitle">Demand over the last 24 hours</h2>'+line(get('energy_demand'),'#72c6ee','GW',true)+chartStats(get('energy_demand'),'GW')+'<h2 class="energy-subtitle">Recent grid frequency</h2>'+line(get('energy_frequency'),'#5ad0bb','Hz')+chartStats(get('energy_frequency'),'Hz',3);}
   else if(i===1){summary=big(num(renew(),1),'%','Renewable share of modelled supply');const fuel=get('energy_generation').filter(x=>!x.id.startsWith('INT')&&x.mw>0).sort((a,b)=>b.mw-a.mw);const labels={CCGT:'Gas · CCGT',OCGT:'Gas · OCGT',WIND:'Wind',NUCLEAR:'Nuclear',BIOMASS:'Biomass',NPSHYD:'Hydro',PS:'Pumped storage',COAL:'Coal',OIL:'Oil',OTHER:'Other'};detail='<div class="energy-range energy-range-two">'+stat('Metered output',fuel.length?num(sum(fuel,'mw')/1000,2):'—','GW')+stat('Wind output',fuel.some(x=>x.id==='WIND')?num((fuel.find(x=>x.id==='WIND')?.mw??0)/1000,2):'—','GW')+'</div><h2 class="energy-subtitle">Metered generation · GW</h2>'+bars(fuel.map(x=>[labels[x.id]||x.id,x.mw/1000,({WIND:palette.wind,CCGT:palette.gas,OCGT:palette.gas,NUCLEAR:palette.nuclear,BIOMASS:palette.biomass,NPSHYD:palette.hydro,COAL:palette.coal}[x.id]||palette.other)]),'GW')+'<p class="railnote">Metered output excludes some embedded generation. Modelled mix includes estimated solar.</p>';}
-  else if(i===2){let a=get('powercuts');summary=big(cov()?num(sum(a,'customers'),0):'—','customers','Confirmed off supply · reporting operators only');detail='<div class="energy-range energy-range-two">'+stat('Confirmed incidents',cov()?num(a.length,0):'—','')+stat('Reporting networks',cov()+' / 2','')+'</div>'+table(['Network','Status','Customers'],providers().map(([n,v])=>[n,v?.status==='available'?fmt(v.incidents)+(v.incidents===1?' cut':' cuts'):'Unavailable',v?.status==='available'?fmt(v.customers):'—']))+'<h2 class="energy-subtitle">Largest reported power cuts</h2>'+(a.length?table(['Area','Network','Customers'],a.slice(0,5).map(x=>[x.name,x.company==='UK Power Networks'?'UKPN':'NPG',fmt(x.customers)])):cov()?'<div class="energy-empty">No confirmed cuts in reporting feeds.</div>':missing())+'<p class="railnote">Partial coverage. Approximate incident locations. For a power cut, call 105.</p>';legend='Power cuts · confirmed customers · partial coverage';}
+  else if(i===2){let a=get('powercuts');summary=big(cov()?num(sum(a,'customers'),0):'—','customers','Confirmed off supply · reporting operators only');detail='<div class="energy-range energy-range-two">'+stat('Confirmed incidents',cov()?num(a.length,0):'—','')+stat('Reporting networks',cov()+' / 7','')+'</div>'+table(['Network','Status','Customers'],providers().map(([n,v])=>[n,v?.status==='available'?fmt(v.incidents)+(v.incidents===1?' cut':' cuts'):'Unavailable',v?.status==='available'?fmt(v.customers):'—']))+'<h2 class="energy-subtitle">Largest reported power cuts</h2>'+(a.length?table(['Area','Network','Customers'],a.slice(0,5).map(x=>[x.name,x.company==='UK Power Networks'?'UKPN':'NPG',fmt(x.customers)])):cov()?'<div class="energy-empty">No confirmed cuts in reporting feeds.</div>':missing())+'<p class="railnote">Partial coverage. Approximate incident locations. For a power cut, call 105.</p>';legend='Power cuts · confirmed customers · partial coverage';}
   else if(i===3){const a=links(),imports=sum(a.filter(x=>x.mw>0),'mw')/1000,exports=-sum(a.filter(x=>x.mw<0),'mw')/1000;summary=big(active('energy_generation')?num(imports-exports,2):'—','GW','Net imports · negative = net exports');detail='<div class="energy-stat-pair">'+stat('Imports',active('energy_generation')?num(imports,2):'—','GW')+stat('Exports',active('energy_generation')?num(exports,2):'—','GW')+'</div><h2 class="energy-subtitle">Interconnector flows · signed power</h2>'+bars(a.map(x=>[x.label,x.mw/1000,x.mw<0?'#b79ae8':'#4eb8b0']),'flow')+'<p class="railnote">Teal imports · purple exports. Positive = imports to GB; negative = exports. '+esc(stamp('energy_generation'))+'</p>';legend='Schematic net flows · arrows show direction, not cable routes';}
   else if(i===4){let c=latest('energy_carbon');summary=big(num(c?.value,0),'gCO₂/kWh',c?(c.kind==='actual'?'National actual':'National forecast')+' · '+stamp('energy_carbon'):'National carbon intensity unavailable');detail='<div class="energy-price">'+stat('Wholesale market index',num(value('energy_price'),2),'£/MWh','APXMIDP · '+stamp('energy_price'))+line(get('energy_price'),'#efaa61','£/MWh')+'</div><h2 class="energy-subtitle">Regional carbon intensity · forecast</h2>'+bars(get('energy_regions').slice().sort((a,b)=>b.value-a.value).slice(0,5).map(x=>[x.name,x.value,carbonColour(x.value)]),'');legend='Regional forecasts · gCO₂/kWh · green ≤100 · amber 101–200 · coral >200';}
   else {let a=get('energy_forecast').filter(x=>Date.parse(x.time)>Date.now()),w=get('energy_notices').filter(x=>Date.now()-Date.parse(x.time)<=86400000);legend='Regional carbon context · demand forecast is national';summary=big(num(a[0]?.value),'GW','Next forecast period · '+(a[0]?when(a[0].time):'Unavailable'));detail='<h2 class="energy-subtitle">National demand forecast · next 12 hours</h2>'+line(a,'#ac99e5','GW',true)+(a.length?'<div class="energy-range energy-range-two">'+stat('Forecast low',num(Math.min(...a.map(x=>x.value))),'GW')+stat('Forecast peak',num(Math.max(...a.map(x=>x.value))),'GW')+'</div>':'')+'<h2 class="energy-subtitle">Grid notices · last 24 hours</h2>'+(!active('energy_notices')?missing():w.length?w.slice(0,2).map(x=>`<div class="energy-notice"><b>${esc(x.name)}</b><span>${esc(when(x.time))}</span><p>${esc(x.detail.slice(0,180))}${x.detail.length>180?'…':''}</p></div>`).join(''):'<div class="energy-empty">No notices published in this window.</div>')+'<p class="railnote">Published notices do not establish current grid alert status.</p>';}
@@ -79,8 +79,7 @@ const Energy=(()=>{
  }
  // Inspired by the UK Power Cuts project's separate incident overlay: outages
  // remain visible independently of the active energy metric layer.
- function outageMarkers(t,spotlight=false){
-  const mapped=get('powercuts').filter(r=>Number.isFinite(r.lat)&&Number.isFinite(r.lon));
+ function outageMarkers(t,spotlight=false,mapped=get('powercuts').filter(r=>Number.isFinite(r.lat)&&Number.isFinite(r.lon))){
   // Nearby reports remain individually represented in the detail table.
   // Group only visually overlapping markers, not provider incident records.
   const clusters=[];
@@ -102,19 +101,30 @@ const Energy=(()=>{
   }
   return mapped.length;
  }
+ function coverageMap(){
+  if(typeof EnergyNetworkAreas==='undefined')return;
+  const reporting=new Set(providers().filter(([,v])=>v?.status==='available').map(([n])=>({'UK Power Networks':'ukpn','Northern Powergrid':'npg'}[n])));
+  for(const f of EnergyNetworkAreas){const covered=reporting.has(f.properties.network),polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates;
+   ctx.save();ctx.beginPath();for(const poly of polys)for(const ring of poly){ring.forEach((p,i)=>{const [x,y]=project(p[0],p[1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.closePath();}
+   ctx.fillStyle=covered?'rgba(61,166,155,.16)':'rgba(120,145,168,.035)';ctx.fill('evenodd');ctx.strokeStyle=covered?'#508c8e':'#526678';ctx.globalAlpha=.78;ctx.lineWidth=1.15;ctx.setLineDash(covered?[]:[3,4]);ctx.stroke();ctx.restore();
+  }
+ }
  function map(i,t){
-  const spotlight=focus?.topic==='powercuts';
+  const spotlight=focus?.topic==='powercuts',mapped=get('powercuts').filter(r=>Number.isFinite(r.lat)&&Number.isFinite(r.lon));
+  if(i===2&&!spotlight)coverageMap();
   if(i===3&&!spotlight)flowMap(t);
   else if(i!==2&&!spotlight){
    // Retain the regional context but keep outage symbols on top.
-   for(const r of get('energy_regions')){const [x,y]=project(r.lon,r.lat),c=carbonColour(r.value);mapMarker('marker-air',x,y,20,c);if(!get('powercuts').some(o=>Number.isFinite(o.lat)&&Number.isFinite(o.lon)&&Math.hypot(...project(o.lon,o.lat).map((v,j)=>v-[x,y][j]))<28))city(r.name,fmt(r.value),x,y);}
+   const outagePositions=mapped.map(o=>project(o.lon,o.lat));
+   for(const r of get('energy_regions')){const [x,y]=project(r.lon,r.lat),c=carbonColour(r.value);mapMarker('marker-air',x,y,20,c);if(!outagePositions.some(([ox,oy])=>Math.hypot(ox-x,oy-y)<28))city(r.name,fmt(r.value),x,y);}
   }
-  return outageMarkers(t,i===2||spotlight);
+  return outageMarkers(t,i===2||spotlight,mapped);
  }
  function legend(i,focus){
   const key=(title,items,note='')=>'<div class="legend-head">'+esc(title)+'</div><div class="energy-legend-keys">'+items.map(([colour,label])=>'<div><i style="background:'+colour+'"></i><span>'+esc(label)+'</span></div>').join('')+'</div>'+(note?'<div class="legend-note">'+esc(note)+'</div>':'');
-  const outage='<div class="energy-outage-key"><b>ϟ</b><div><strong>Power cuts</strong><small>'+esc(cov()?fmt(get('powercuts').length)+' reports · '+cov()+' / 2 networks':'Data unavailable')+'</small></div></div>';
-  if(focus?.topic==='powercuts'||i===2)return key('Reported power cuts',[],'Approximate locations · partial coverage')+outage;
+  const outage='<div class="energy-outage-key"><b>ϟ</b><div><strong>Power cuts</strong><small>'+esc(cov()?fmt(get('powercuts').length)+' reports · '+cov()+' / 7 UK networks':'Data unavailable')+'</small></div></div>';
+  if(focus?.topic==='powercuts')return key('Reported power cuts',[],'Approximate locations · partial coverage')+outage;
+  if(i===2)return key('Network coverage',[['#508c8e','Reporting area'],['#526678','Not reporting']],'Approximate network areas · not outage extent')+outage;
   if(i===3)return key('International flows',[['#66d1bf','Imports into GB'],['#b69ae8','Exports from GB']],'Schematic arrows · not cable routes')+outage;
   return key(i===5?'Regional carbon context':'Regional carbon',[['#69c6a1','≤100'],['#e1c16b','101–200'],['#ec8d78','>200']],i===5?'Forecast gCO₂/kWh · demand chart is national':'Forecast gCO₂/kWh')+outage;
  }
