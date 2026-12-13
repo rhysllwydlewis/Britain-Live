@@ -9,6 +9,8 @@ on:
       - 'public/**'
       - 'server.py'
       - 'energy.py'
+      - 'extensions.py'
+      - 'operations.py'
       - 'Dockerfile'
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

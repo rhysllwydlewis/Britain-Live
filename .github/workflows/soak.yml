@@ -1,0 +1,33 @@
+name: Extended broadcast soak
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: 'Continuous browser duration (GitHub runner max 5 hours; use checks/soak.py for 24–72 hours)'
+        default: '1'
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: broadcast-soak
+  cancel-in-progress: false
+jobs:
+  soak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.55.0 && python -m playwright install --with-deps chromium
+      - env:
+          SOAK_HOURS: ${{ inputs.hours }}
+        run: |
+          python -c 'import os; assert 0.1 <= float(os.environ["SOAK_HOURS"]) <= 5'
+          python checks/soak.py --hours "$SOAK_HOURS" --out evidence/soak.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soak-evidence-${{ github.run_id }}
+          path: evidence/

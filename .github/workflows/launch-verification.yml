@@ -8,6 +8,8 @@ on:
       - 'checks/launch_verify.py'
       - 'server.py'
       - 'energy.py'
+      - 'extensions.py'
+      - 'operations.py'
       - 'test_energy.py'
       - 'Dockerfile'
       - 'public/**'

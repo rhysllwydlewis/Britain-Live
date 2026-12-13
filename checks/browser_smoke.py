@@ -8,6 +8,8 @@ def rain(lat,lon):return max(0,3.7*math.exp(-((lon-(-6+(lat-53)*.75))/1.5)**2)*m
 weather=[dict(id=n,name=n,lat=lat,lon=lon,time=now,temp=8+i%5,wind=12+i%14,direction=240+i%30,rain=rain(lat,lon)) for i,(n,lat,lon) in enumerate(server.SITES)]
 for i,r in enumerate(weather):
  r['forecast']=[dict(time=(dt.datetime.now(dt.timezone.utc).replace(minute=0,second=0,microsecond=0)+dt.timedelta(hours=j+1)).isoformat(),temp=8+i%5+j*.2,rain=.3*j,code=[61,61,3,2,3,61][j],isDay=0 if j>2 else 1) for j in range(6)]
+for i,r in enumerate(weather):
+ r['daily']=[dict(date=(dt.date.today()+dt.timedelta(days=j)).isoformat(),min=4+i%3,max=10+i%4+j,rain=i%4+j,wind=20+i%8,code=61) for j in range(3)]
 grid=[dict(id=n,name=n,lat=lat,lon=lon,time=now,wind=18+lat%5,direction=245+lat%15,rain=rain(lat,lon),cloud=min(100,40+rain(lat,lon)*24)) for n,lat,lon in server.GRID]
 rows={'weather':weather,'weather_grid':grid,'air':[dict(x,index=22+i%20,pm25=6+i%8,pm10=12+i%10,no2=18+i%15,ozone=37+i%20) for i,x in enumerate(weather)],'flood':[dict(id=str(i),name=n+' river area',lat=lat,lon=lon,time=now,severity=i%3+1,detail='Flood alert' if i%3==2 else 'Flood warning') for i,(n,lat,lon) in enumerate([site for site in server.SITES if site[0] in {'London','Manchester','Birmingham','Leeds','Newcastle','Bristol','Plymouth'}])],'quake':[dict(id='q',name='Example earthquake',lat=56.7,lon=-4,time=now,magnitude=2.1)],'sewage':[dict(id=str(i),name='Example watercourse '+str(i),lat=51.5+i*.03,lon=-.4,time=now,status=i%2) for i in range(8)]}
 for i,r in enumerate(rows['sewage']):r['company']=list(server.OVERFLOW_PROVIDERS)[i%len(server.OVERFLOW_PROVIDERS)];r['detail']=r['company']
@@ -18,6 +20,9 @@ data['feeds']['sewage']['coverage']={n:{'status':'available','monitors':1,'activ
 # Labelled energy fixtures use the same normalized schema as production.
 def er(k,rr):data['feeds'][k]={'rows':rr,'status':'available','source':server.FEEDS[k][3],'fetchedAt':now,'history':[]}
 series=[{'id':str(i),'time':(dt.datetime.now(dt.timezone.utc)-dt.timedelta(minutes=(7-i)*30)).isoformat(),'value':30+i/2} for i in range(8)]
+er('coastal',[{'id':str(i),'name':n,'lat':lat,'lon':lon,'time':now,'value':v,'unit':'mAOD'} for i,(n,lat,lon,v) in enumerate([('Avonmouth',51.5,-2.7,2.4),('Plymouth',50.4,-4.1,-.6),('Liverpool',53.4,-3,1.9),('Dover',51.1,1.3,.8),('Aberdeen',57.1,-2.1,1.5),('Lerwick',60.1,-1.1,-.1),('Milford Haven',51.7,-5,1.4)])])
+er('traffic',[{'id':str(i),'name':'TEST — trunk road notice '+str(i),'time':now,'detail':'Example published incident — test data only',**({'lat':51.5+i*.05,'lon':-3.2} if i<2 else {})} for i in range(6)])
+er('energy_sites',[{'id':'site','name':'TEST — renewable project','time':now,'lat':54.0,'lon':-2.0,'value':600,'technology':'Wind Onshore'}])
 er('energy_demand',series);er('energy_frequency',[{**x,'value':49.95+i*.012} for i,x in enumerate(series)])
 er('energy_forecast',[{**x,'time':(dt.datetime.now(dt.timezone.utc)+dt.timedelta(minutes=i*30)).isoformat()} for i,x in enumerate(series)])
 er('energy_price',[{**x,'value':85+i*7} for i,x in enumerate(series)])
@@ -42,7 +47,7 @@ server.snapshot=lambda: data
 httpd=server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler)
 threading.Thread(target=httpd.serve_forever,daemon=True).start()
 origin='http://127.0.0.1:'+str(httpd.server_address[1])
-for path,kind in [('/broadcast','text/html'),('/health','application/json'),('/ready','application/json'),('/api/live','application/json'),('/api/broadcast','application/json'),('/assets/atmosphere.js','javascript'),('/assets/energy.js','javascript'),('/assets/energy-network-areas.js','javascript'),('/assets/uk-boundaries-2022.json','application/json'),('/assets/meteocons/rain.svg','image/svg+xml')]:
+for path,kind in [('/broadcast','text/html'),('/ops','text/html'),('/assets/extras.js','javascript'),('/assets/ops.js','javascript'),('/health','application/json'),('/ready','application/json'),('/api/live','application/json'),('/api/broadcast','application/json'),('/assets/atmosphere.js','javascript'),('/assets/energy.js','javascript'),('/assets/energy-network-areas.js','javascript'),('/assets/uk-boundaries-2022.json','application/json'),('/assets/meteocons/rain.svg','image/svg+xml')]:
  if path.endswith('uk-boundaries-2022.json') and os.environ.get('BOUNDARY_FIXTURE'):continue
  with urllib.request.urlopen(origin+path,timeout=10) as response:
   assert response.status==200 and kind in response.headers.get('Content-Type',''), (path,response.headers)
@@ -65,7 +70,17 @@ try:
  raise AssertionError('Directory listing is exposed')
 except urllib.error.HTTPError as e:
  assert e.code==404
-print('Production HTTP routes, MIME types, gzip, compact totals, cache policy and local assets passed',flush=True)
+# Real private HTTP endpoints: anonymous access fails, authorised control is bounded.
+os.environ['OPS_TOKEN']='fixture-token-'+'x'*40
+try:
+ urllib.request.urlopen(origin+'/api/ops',timeout=10)
+ raise AssertionError('Anonymous access to operations')
+except urllib.error.HTTPError as e:assert e.code==401
+headers={'Authorization':'Bearer '+os.environ['OPS_TOKEN'],'Content-Type':'application/json'}
+with urllib.request.urlopen(urllib.request.Request(origin+'/api/ops',headers=headers),timeout=10) as response:assert 'feeds' in json.loads(response.read())
+for command in ({'scene':'weather','seconds':30},{'scene':None}):
+ with urllib.request.urlopen(urllib.request.Request(origin+'/api/ops/control',headers=headers,data=json.dumps(command).encode()),timeout=10) as response:assert json.loads(response.read())['scene']==command['scene']
+print('Production HTTP routes, auth, control, MIME types, gzip, compact totals, cache policy and local assets passed',flush=True)
 with sync_playwright() as p:
  executable=os.environ.get('CHROMIUM_PATH')
  if not executable and Path('/usr/lib/chromium/chromium').exists():executable='/usr/lib/chromium/chromium'
@@ -121,6 +136,14 @@ with sync_playwright() as p:
  page.screenshot(path=str(out/'energy-outages-stale.png'))
  page.evaluate('data.feeds.powercuts.status="available";render()')
  print('All six energy sub-scenes and actual fixture totals passed',flush=True)
+ for extra in ('outlook','coastal','traffic'):
+  page.evaluate('k=>setScene(k)',extra);page.wait_for_function('k=>!changing&&scene===k',arg=extra)
+  assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom<=document.querySelector("#source").getBoundingClientRect().top+2'),extra
+  page.screenshot(path=str(out/(extra+'.png')))
+  page.evaluate('started=performance.now()-15000');page.wait_for_function('weatherPhase===1')
+  assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2'),extra
+  page.screenshot(path=str(out/(extra+'-second.png')))
+ ops=b.new_page(viewport={'width':1440,'height':1000});ops.goto(origin+'/ops');ops.locator('#token').fill(os.environ['OPS_TOKEN']);ops.locator('#auth button').click();ops.wait_for_function('!document.querySelector("#dashboard").hidden');assert ops.locator('#feeds tr').count()>=10;ops.screenshot(path=str(out/'operations.png'));ops.close()
  page.evaluate('setScene("flood")');page.wait_for_function('!changing && scene==="flood"');page.evaluate('started=performance.now()-12000');page.wait_for_function('weatherPhase===1 && target.z===2');assert page.locator('#mapnote').inner_text().startswith('Existing warning area');page.evaluate('started=performance.now()-25000');page.wait_for_function('weatherPhase===2 && target.z<1');print('existing-event map tour and return passed')
  page.evaluate('setScene("quake",{topic:"quake",name:"Example incident",time:new Date().toISOString(),lat:56.7,lon:-4,magnitude:2.1})');page.wait_for_timeout(1700);assert page.locator('#title').inner_text()=='Example incident';assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');page.screenshot(path=str(out/'incident.png'));page.evaluate('started=performance.now()-duration-100');page.wait_for_timeout(850);assert page.locator('#title').inner_text()!='Example incident';print('automatic rotation resumed');
  page.wait_for_function("!changing");page.evaluate('window.fetch=async()=>({ok:true,json:async()=>({...data,feeds:{...data.feeds,weather:{...data.feeds.weather,status:"stale"},weather_grid:{...data.feeds.weather_grid,status:"stale"}}})});data.feeds.weather.status="stale";data.feeds.weather_grid.status="stale";setScene("weather")');page.wait_for_function('!changing && scene==="weather"');assert '—' in page.locator('#summary').inner_text();print('stale data is not displayed as zero');print('errors',errors);assert not errors

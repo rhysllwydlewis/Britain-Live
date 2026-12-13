@@ -7,6 +7,8 @@ on:
       - 'checks/live_providers.py'
       - 'server.py'
       - 'energy.py'
+      - 'extensions.py'
+      - 'operations.py'
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
