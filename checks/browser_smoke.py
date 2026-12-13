@@ -89,7 +89,7 @@ with sync_playwright() as p:
   assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom<=document.querySelector("#source").getBoundingClientRect().top'),('energy detail',panel)
   assert page.evaluate("[...document.querySelectorAll('.railpanel')].every(e=>e.scrollHeight<=e.clientHeight+2 && e.scrollWidth<=e.clientWidth+2)"),('energy rail',panel)
   assert page.evaluate('typeof EnergyNetworkAreas!=="undefined" && EnergyNetworkAreas.length===7'), 'missing network coverage geometry'
-  assert page.evaluate('document.querySelector("#legend .energy-outage-key")?.textContent.includes("1 reports")'), ('outage legend missing',panel)
+  assert page.evaluate('document.querySelector("#legend .energy-outage-key")?.textContent.includes("1 report ·")'), ('outage legend missing',panel)
   assert page.evaluate('(i)=>Energy.map(i,performance.now())===1',panel), ('mapped outage layer missing',panel)
   page.screenshot(path=str(out/f'energy-{panel}.png'))
  assert page.evaluate('Energy.cov()===2 && Energy.renew()===54')
