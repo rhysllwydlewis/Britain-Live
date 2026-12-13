@@ -1,0 +1,36 @@
+name: Deployed broadcast motion audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/motion-audit.yml'
+      - 'checks/motion_audit.py'
+permissions:
+  contents: read
+jobs:
+  motion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install motion inspection tools
+        run: |
+          python -m pip install playwright==1.55.0 pillow
+          python -m playwright install --with-deps chromium
+      - name: Inspect deployed live broadcast over full natural rotation
+        run: |
+          set -o pipefail
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/commit.txt
+          python checks/motion_audit.py --url https://britain-live-production.up.railway.app --seconds 195 2>&1 | tee evidence/motion.txt
+      - name: Upload frames, contact sheets and per-frame report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: motion-audit-${{ github.sha }}
+          path: evidence/
+          retention-days: 30
