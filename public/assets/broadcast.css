@@ -102,3 +102,7 @@ main{grid-template-columns:585px 770px 565px}.left-rail{padding:13px 9px 13px 16
 .right[data-view=sewage] .tr[hidden]{display:none!important}
 .rotationline{gap:8px;min-width:0}.rotationline #feedstatus{min-width:0;font-size:12px;text-align:right;line-height:1.2;white-space:normal}
 .right[data-view=incident] h1{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+
+.right[data-view=weather] .scene-support .table{margin-top:5px}
+.right[data-view=weather] .scene-support .tr{min-height:29px;font-size:14px}
+.right[data-view=weather] .scene-support .tr b{font-size:15px}
