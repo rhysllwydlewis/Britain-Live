@@ -35,11 +35,11 @@ const darkMap = (() => {
     return {minor,major,counts,minorCount,majorCount};
   }
   function credit(){const e=document.querySelector('.mapcredit');if(!e)return;const label=status==='ready'?'GSHHG coastline · Source: ONS, OGL v3.0 · OS data © Crown copyright and database right 2022':status==='error'?'GSHHG coastline · Administrative boundaries unavailable':'GSHHG coastline · Loading administrative boundaries';if(e.textContent!==label)e.textContent=label;}
-  async function load(){try{const r=await fetch('/assets/uk-boundaries-2022.json');if(!r.ok)throw Error('Boundary file unavailable');const d=decodeTopology(await r.json());county=d.minor;nation=d.major;metadata={counts:d.counts,countyArcs:d.minorCount,nationArcs:d.majorCount};status='ready';}catch(e){status='error';console.warn('Dark basemap:',e.message);}credit();}
+  async function load(){try{status='loading';const r=await fetch('/assets/uk-boundaries-2022.json',{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Boundary file unavailable');const d=decodeTopology(await r.json());county=d.minor;nation=d.major;metadata={counts:d.counts,countyArcs:d.minorCount,nationArcs:d.majorCount};status='ready';}catch(e){status='error';console.warn('Dark basemap:',e.message);}credit();}
   function paintWorld(ctx,k,labels=true){
     if(!land)return;
     const shade=ctx.createLinearGradient(-10,mercY(60),4,mercY(50));shade.addColorStop(0,colours.landNorth);shade.addColorStop(1,colours.land);
-    ctx.fillStyle=shade;ctx.fill(land,'evenodd');ctx.strokeStyle=colours.coast;ctx.globalAlpha=.58;ctx.lineWidth=.8/k;ctx.stroke(land);ctx.globalAlpha=1;
+    ctx.fillStyle=shade;ctx.fill(land,'evenodd');ctx.strokeStyle=colours.coast;ctx.globalAlpha=.74;ctx.lineWidth=1/k;ctx.stroke(land);ctx.globalAlpha=1;
     ctx.fillStyle=colours.sea;ctx.fill(lakes,'evenodd');
     if(labels&&status==='ready'){
       ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle=colours.county;ctx.globalAlpha=.95;ctx.lineWidth=1.25/k;ctx.stroke(county);

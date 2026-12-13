@@ -1,5 +1,5 @@
 """Britain Live: dependency-free data collector and broadcast HTTP service."""
-import concurrent.futures as cf, datetime as dt, email.utils, html, json, math, os, re, threading, time, urllib.parse as u, urllib.request as req, xml.etree.ElementTree as ET
+import concurrent.futures as cf, datetime as dt, email.utils, gzip, html, json, math, os, re, threading, time, urllib.parse as u, urllib.request as req, xml.etree.ElementTree as ET
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
@@ -17,7 +17,7 @@ CACHE_PATH=Path(os.getenv('DATA_DIR','/tmp/britain-live'))/'history.json'
 LOCK=threading.RLock(); STATE={}; HISTORY={}; EVENT=[]; SEEN={}; STOP=threading.Event()
 
 def fetch(url):
-    r=req.Request(url,headers={'User-Agent':'BritainLiveBroadcast/0.6','Accept':'application/json, application/xml, text/xml, */*'})
+    r=req.Request(url,headers={'User-Agent':'BritainLiveBroadcast/1.5','Accept':'application/json, application/xml, text/xml, */*'})
     with req.urlopen(r,timeout=18) as res:
         b=res.read(12_000_001)
         if len(b)>12_000_000: raise ValueError('response too large')
@@ -276,9 +276,32 @@ class Handler(SimpleHTTPRequestHandler):
     def __init__(self,*args,**kwargs):super().__init__(*args,directory=str(ROOT/'public'),**kwargs)
     def do_GET(self):
         p=u.urlsplit(self.path).path
-        if p in ('/api/live','/health'):
-            data=snapshot() if p=='/api/live' else {'ok':True,'feeds':{k:v['status'] for k,v in snapshot()['feeds'].items()}}
-            b=json.dumps(data,ensure_ascii=False).encode();self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b);return
+        if p in ('/api/live','/health','/ready'):
+            snap=snapshot()
+            statuses={k:v['status'] for k,v in snap['feeds'].items()}
+            core=('weather','weather_grid','flood','quake','air','sewage')
+            ready=all(statuses.get(k)=='available' for k in core)
+            partial=[k for k,v in snap['feeds'].get('sewage',{}).get('coverage',{}).items() if v.get('status')!='available']
+            data=snap if p=='/api/live' else {'ok':True if p=='/health' else ready,'ready':ready,'feeds':statuses,'partialOverflowProviders':partial}
+            b=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
+            def accepts_gzip():
+                for token in self.headers.get('Accept-Encoding','').split(','):
+                    name,*params=token.strip().lower().split(';')
+                    if name.strip()!='gzip':continue
+                    try:return all(float(p.split('=',1)[1])>0 for p in params if p.strip().startswith('q='))
+                    except (ValueError,IndexError):return False
+                return False
+            compress=len(b)>4096 and accepts_gzip()
+            if compress:b=gzip.compress(b,compresslevel=3,mtime=0)
+            self.send_response(503 if p=='/ready' and not ready else 200)
+            self.send_header('Content-Type','application/json; charset=utf-8')
+            self.send_header('Cache-Control','no-store')
+            self.send_header('Vary','Accept-Encoding')
+            if compress:self.send_header('Content-Encoding','gzip')
+            self.send_header('Content-Length',str(len(b)));self.end_headers()
+            try:self.wfile.write(b)
+            except (BrokenPipeError,ConnectionResetError):pass
+            return
         if p=='/broadcast':self.path='/index.html'
         super().do_GET()
 

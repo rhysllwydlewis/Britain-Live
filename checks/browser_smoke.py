@@ -31,7 +31,11 @@ for path,kind in [('/broadcast','text/html'),('/health','application/json'),('/a
  with urllib.request.urlopen(origin+path,timeout=10) as response:
   assert response.status==200 and kind in response.headers.get('Content-Type',''), (path,response.headers)
   assert response.read(), path
-print('Production HTTP routes, MIME types and local assets passed',flush=True)
+with urllib.request.urlopen(urllib.request.Request(origin+'/api/live',headers={'Accept-Encoding':'gzip'}),timeout=10) as response:
+ import gzip
+ assert response.headers.get('Content-Encoding')=='gzip'
+ assert json.loads(gzip.decompress(response.read()))['feeds']['weather']['status']=='available'
+print('Production HTTP routes, MIME types, gzip and local assets passed',flush=True)
 with sync_playwright() as p:
  executable=os.environ.get('CHROMIUM_PATH')
  if not executable and Path('/usr/lib/chromium/chromium').exists():executable='/usr/lib/chromium/chromium'

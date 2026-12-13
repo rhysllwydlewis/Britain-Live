@@ -26,3 +26,6 @@ main{grid-template-columns:585px 770px 565px}.left-rail{padding:13px 9px 13px 16
 
 /* Pinned, local Meteocons: same footprint as our previous forecast SVGs. */
 .forecast-strip .forecast-icon{display:block;width:56px;height:42px;object-fit:contain;filter:drop-shadow(0 1px 1px #0005);margin-inline:auto;transform:scale(1.12);transform-origin:center}.cloud-note[hidden]{display:none!important}.cloud-note{font-size:11px;line-height:1.18;margin-top:3px}
+
+/* Launch polish: larger visible artwork without increasing forecast row height. */
+.forecast-strip .forecast-icon{transform:scale(1.48)}#radarcaption a{color:inherit;text-decoration:underline;text-underline-offset:2px}.connection-lost{color:#ffbf8b!important}

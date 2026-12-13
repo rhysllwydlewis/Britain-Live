@@ -36,10 +36,10 @@ function buildField(rows) {
 }
 
 function createTrails(random=Math.random) {
-  let field=buildField([]),key='',particles=[],acc=0;
+  let field=buildField([]),key='',rowRef=null,particles=[],acc=0;
   const count=620,step=1/30;
-  function clear(){particles=[];key='';field=buildField([]);acc=0;}
-  function setRows(rows){const signature=rows.map(r=>[r.lat,r.lon,r.wind,r.direction].join(',')).join(';');if(signature===key)return;key=signature;field=buildField(rows);if(!field.count)particles=[];}
+  function clear(){particles=[];key='';rowRef=null;field=buildField([]);acc=0;}
+  function setRows(rows){if(rows===rowRef)return;rowRef=rows;const signature=rows.map(r=>[r.lat,r.lon,r.wind,r.direction].join(',')).join(';');if(signature===key)return;key=signature;field=buildField(rows);if(!field.count)particles=[];}
   function spawn(cam,w,h){
     const k=49*cam.z, merc=lat=>Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))*180/Math.PI;
     const inverse=y=>Math.atan(Math.sinh(y*Math.PI/180))*180/Math.PI;
