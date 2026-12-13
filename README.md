@@ -7,6 +7,10 @@ Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime de
 **The working broadcast must match or exceed the original design renders before it is considered finished.** V0.6 remains an unsigned-off prototype. All contributors and coding agents must read [the visual acceptance specification](docs/VISUAL-ACCEPTANCE.md) before making changes. Verify against actual 1080p browser screenshots and continuous animation, not generated mock-ups or backend tests alone.
 
 
+[View all original reference renders](renders/) · [Primary visual benchmark](renders/clean-dashboard-original.png)
+
+![Original design benchmark — illustrative data](renders/clean-dashboard-original.png)
+
 ## Deploy to Railway
 
 1. Unzip this directory. Create a new Railway project/service (do not reuse an unrelated production project).
