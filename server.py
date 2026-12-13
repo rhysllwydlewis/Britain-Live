@@ -1,0 +1,281 @@
+"""Britain Live: dependency-free data collector and broadcast HTTP service."""
+import concurrent.futures as cf, datetime as dt, email.utils, html, json, math, os, re, threading, time, urllib.parse as u, urllib.request as req, xml.etree.ElementTree as ET
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from pathlib import Path
+ROOT=Path(__file__).resolve().parent
+UTC=dt.timezone.utc
+now=lambda:dt.datetime.now(UTC).isoformat()
+EA='https://environment.data.gov.uk/flood-monitoring/'
+BGS='https://quakes.bgs.ac.uk/feeds/MhSeismology.xml'
+OVERFLOW='https://services2.arcgis.com/g6o32ZDQ33GpCIu3/arcgis/rest/services/Thames_Water_Storm_Overflow_Activity_%28Production%29_view/FeatureServer/0'
+OVERFLOW_PROVIDERS={
+ 'Thames Water':OVERFLOW,
+ 'Wessex Water':'https://services.arcgis.com/3SZ6e0uCvPROr4mS/arcgis/rest/services/Wessex_Water_Storm_Overflow_Activity/FeatureServer/0',
+ 'Northumbrian Water':'https://services-eu1.arcgis.com/MSNNjkZ51iVh8yBj/arcgis/rest/services/Northumbrian_Water_Storm_Overflow_Activity_2_view/FeatureServer/0',
+ 'South West Water':'https://services-eu1.arcgis.com/OMdMOtfhATJPcHe3/ArcGIS/rest/services/NEH_outlets_PROD/FeatureServer/0'}
+CACHE_PATH=Path(os.getenv('DATA_DIR','/tmp/britain-live'))/'history.json'
+LOCK=threading.RLock(); STATE={}; HISTORY={}; EVENT=[]; SEEN={}; STOP=threading.Event()
+
+def fetch(url):
+    r=req.Request(url,headers={'User-Agent':'BritainLiveBroadcast/0.6','Accept':'application/json, application/xml, text/xml, */*'})
+    with req.urlopen(r,timeout=18) as res:
+        b=res.read(12_000_001)
+        if len(b)>12_000_000: raise ValueError('response too large')
+        return b
+
+def js(url): return json.loads(fetch(url))
+def txt(x): return re.sub(r'\s+',' ',html.unescape(re.sub('<[^>]*>',' ',str(x or '')))).strip()
+def num(x):
+    try:
+        n=float(x); return n if math.isfinite(n) else None
+    except (TypeError,ValueError): return None
+
+def iso(x):
+    try:
+        if isinstance(x,(int,float)): return dt.datetime.fromtimestamp(x/(1000 if x>1e11 else 1),UTC).isoformat()
+        try: t=dt.datetime.fromisoformat(str(x).replace('Z','+00:00'))
+        except ValueError: t=email.utils.parsedate_to_datetime(str(x))
+        if t.tzinfo is None: t=t.replace(tzinfo=UTC)
+        return t.astimezone(UTC).isoformat()
+    except Exception: return None
+
+def rss(raw):
+    root=ET.fromstring(raw)
+    if root.tag.split('}')[-1].lower() not in ('rss','feed','rdf'): raise ValueError('Not an RSS/Atom feed')
+    result=[]
+    for node in root.iter():
+        if node.tag.split('}')[-1].lower() not in ('item','entry'): continue
+        d={}
+        for c in node:
+            k=c.tag.split('}')[-1].lower(); d[k]=''.join(c.itertext()).strip()
+        result.append(d)
+    return result
+
+def point(lat,lon):
+    lat,lon=num(lat),num(lon)
+    return {'lat':lat,'lon':lon} if lat is not None and lon is not None and 48<=lat<=62 and -13<=lon<=5 else {}
+
+# Fixed sampling sites; these are model estimates, not radar or station observations.
+SITES=[('London',51.51,-.13),('Cardiff',51.48,-3.18),('Belfast',54.60,-5.93),('Edinburgh',55.95,-3.19),('Glasgow',55.86,-4.25),('Manchester',53.48,-2.24),('Birmingham',52.48,-1.90),('Leeds',53.80,-1.55),('Newcastle',54.97,-1.61),('Bristol',51.45,-2.59),('Plymouth',50.38,-4.14),('Norwich',52.63,1.30),('Aberdeen',57.15,-2.09),('Inverness',57.48,-4.23),('Swansea',51.62,-3.94),('Liverpool',53.41,-2.98),('Carlisle',54.89,-2.94),('Lerwick',60.15,-1.15),('Stornoway',58.21,-6.39),('Derry',55.00,-7.32),('Aberystwyth',52.41,-4.08),('Exeter',50.72,-3.53),('Fort William',56.82,-5.11),('Bangor',53.23,-4.13)]
+GRID=[(f"Grid {lat:.1f},{lon:.1f}",lat,lon) for lat in [49+i*1.5 for i in range(9)] for lon in [-11+i*1.5 for i in range(11)]]
+def model(airmode=False,grid=False):
+    sites=GRID if grid else SITES
+    fields='european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone' if airmode else 'temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,weather_code'
+    if grid:fields='precipitation,wind_speed_10m,wind_direction_10m'
+    url=('https://air-quality-api.open-meteo.com/v1/air-quality' if airmode else 'https://api.open-meteo.com/v1/forecast')
+    params={'latitude':','.join(str(x[1]) for x in sites),'longitude':','.join(str(x[2]) for x in sites),'current':fields,'timezone':'GMT'}
+    if not airmode:params['wind_speed_unit']='mph'
+    data=js(url+'?'+u.urlencode(params)); out=[]
+    if not isinstance(data,list) or len(data)!=len(sites):raise ValueError('Unexpected model response')
+    for (name,lat,lon),r in zip(sites,data):
+        c=r.get('current') or {}; stamp=iso(c.get('time'))
+        if not stamp:continue
+        if abs((dt.datetime.now(UTC)-dt.datetime.fromisoformat(stamp)).total_seconds()) > (10800 if airmode else 5400): continue
+        p=dict(id=name,name=name,lat=lat,lon=lon,time=stamp)
+        if airmode:p.update(index=num(c.get('european_aqi')),pm25=num(c.get('pm2_5')),pm10=num(c.get('pm10')),no2=num(c.get('nitrogen_dioxide')),ozone=num(c.get('ozone')))
+        else:p.update(temp=num(c.get('temperature_2m')),rain=num(c.get('precipitation')),wind=num(c.get('wind_speed_10m')),direction=num(c.get('wind_direction_10m')),code=num(c.get('weather_code')))
+        if any(p.get(k) is not None for k in (('index','pm25','pm10','no2','ozone') if airmode else ('temp','rain','wind'))): out.append(p)
+    if not out:raise ValueError('No model values')
+    return out
+
+def radar():
+    """Default-enabled provider manifest; no tiles are proxied or stored by the server."""
+    d=js('https://api.rainviewer.com/public/weather-maps.json')
+    if d.get('host')!='https://tilecache.rainviewer.com':raise ValueError('Unexpected radar host')
+    out=[]
+    for f in (d.get('radar') or {}).get('past',[]):
+        t=f.get('time'); path=f.get('path')
+        if isinstance(t,int) and isinstance(path,str) and re.fullmatch(r'/v2/radar/\d+',path) and -120<=time.time()-t<=9000:
+            out.append({'id':str(t),'time':iso(t),'path':path})
+    if not out or time.time()-max(int(f['id']) for f in out)>2700:raise ValueError('No recent radar frames')
+    return sorted(out,key=lambda f:f['id'])[-7:]
+
+def weather():return model()
+def weather_grid():return model(grid=True)
+
+def floods():
+    data=js(EA+'id/floods'); items=data.get('items')
+    if not isinstance(items,list): raise ValueError('Missing flood warnings array')
+    out=[]
+    for r in items:
+        severity=num(r.get('severityLevel'))
+        if severity not in (1,2,3): continue
+        area=r.get('floodArea') or {}; area=area if isinstance(area,dict) else {}
+        p=point(area.get('lat'),area.get('long'))
+        # The official warning references a separate polygon; use its bounding centre only if supplied.
+        url=area.get('polygon')
+        if not p and isinstance(url,str) and url.replace('http://','https://',1).startswith(EA) and len(out)<6:
+            try:
+                shape=js(url.replace('http://','https://',1)); coords=[]
+                def walk(v):
+                    if isinstance(v,list) and len(v)>=2 and all(isinstance(t,(int,float)) for t in v[:2]): coords.append(v[:2])
+                    elif isinstance(v,list):
+                        for t in v: walk(t)
+                    elif isinstance(v,dict):
+                        for k in ('coordinates','geometry','features','geometries'): 
+                            if k in v: walk(v[k])
+                walk(shape)
+                if coords: p=point((min(x[1] for x in coords)+max(x[1] for x in coords))/2,(min(x[0] for x in coords)+max(x[0] for x in coords))/2)
+            except Exception: pass
+        out.append(dict(p,id=str(r.get('id') or r.get('@id') or r.get('floodAreaID') or r.get('description')),name=txt(r.get('description') or area.get('label')),detail=txt(r.get('severity')),severity=int(severity),time=iso(r.get('timeSeverityChanged') or r.get('timeRaised')),message=txt(r.get('message'))[:350]))
+    return sorted(out,key=lambda x:x['severity'])
+
+def quakes():
+    out=[]
+    entries=rss(fetch(BGS))
+    for r in entries:
+        p={}; parts=r.get('point','').split()
+        if len(parts)>=2:p=point(*parts[:2])
+        if not p:p=point(r.get('lat'),r.get('long') or r.get('lon'))
+        if not p:continue
+        title=txt(r.get('title')); desc=txt(r.get('description')); match=re.search(r'(?i)(?:magnitude|\bM\s*[Ll]?)\s*[:=]?\s*(-?\d+(?:\.\d+)?)',title+' '+desc) or re.search(r'(?i)\b(-?\d+(?:\.\d+)?)\s*(?:ML|Mw|mb)\b',title+' '+desc)
+        mag=num(match.group(1)) if match else None
+        date=iso(r.get('pubdate') or r.get('updated') or r.get('date'))
+        out.append(dict(p,id=r.get('guid') or r.get('link') or title+str(date),name=title,detail=desc[:240],magnitude=mag,time=date))
+    if entries and not out: raise ValueError('Earthquake feed contains no recognisable coordinates')
+    return out
+
+def air():return model(True)
+
+def overflow_company(company,url):
+    out=[]; offset=0
+    while True:
+        q=u.urlencode({'where':'1=1','outFields':('ObjectId,Id,company,status,statusStart,receivingWaterCourse,lastUpdated,latitude,longitude' if company=='South West Water' else 'OBJECTID,Id,Company,Status,StatusStart,ReceivingWaterCourse,LastUpdated,Latitude,Longitude'),'returnGeometry':'true','outSR':4326,'orderByFields':'ObjectId' if company=='South West Water' else 'OBJECTID','resultOffset':offset,'resultRecordCount':1000,'f':'json'})
+        d=js(url+'/query?'+q); rows=d.get('features')
+        if not isinstance(rows,list):raise ValueError('ArcGIS response missing features')
+        for f in rows:
+            a={k.lower():v for k,v in f.get('attributes',{}).items()}; g=f.get('geometry') or {}; p=point(a.get('latitude'),a.get('longitude')) or point(g.get('y'),g.get('x'))
+            status=num(a.get('status')); name=txt(a.get('receivingwatercourse') or a.get('id') or 'Monitor')
+            out.append(dict(p,id=company+':'+str(a.get('id') or a.get('objectid')),name=name,detail=company,company=company,status=status,time=iso(a.get('statusstart')),updated=iso(a.get('lastupdated'))))
+        if not d.get('exceededTransferLimit'):break
+        if not rows or offset>25000: raise ValueError('Incomplete overflow pagination')
+        offset+=len(rows)
+    if not out:raise ValueError('No monitors returned')
+    stamps=[dt.datetime.fromisoformat(r['updated']) for r in out if r.get('updated')]
+    if not stamps or not -300 <= (dt.datetime.now(UTC)-max(stamps)).total_seconds() <= 10800:raise ValueError('Overflow source timestamps missing or overdue')
+    # Do not count a monitor with an old or missing timestamp as active or stopped.
+    for r in out:
+        if not r['updated'] or not -300 <= (dt.datetime.now(UTC)-dt.datetime.fromisoformat(r['updated'])).total_seconds() <= 10800:
+            r['status']=None
+    return out
+
+def overflow():
+    rows=[]; coverage={}
+    with cf.ThreadPoolExecutor(max_workers=4) as pool:
+        futures={pool.submit(overflow_company,name,url):name for name,url in OVERFLOW_PROVIDERS.items()}
+        for f in cf.as_completed(futures):
+            name=futures[f]
+            try:
+                data=f.result(); rows.extend(data);coverage[name]={'status':'available','monitors':len(data),'active':sum(r['status']==1 for r in data)}
+            except Exception as exc:
+                coverage[name]={'status':'unavailable','monitors':None,'active':None};print(name,'overflow:',str(exc)[:160],flush=True)
+    if not any(v['status']=='available' for v in coverage.values()):raise ValueError('All overflow providers unavailable')
+    return {'rows':sorted(rows,key=lambda r:r['id']),'coverage':coverage}
+
+FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • interpolated model precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(floods,300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream • indicative EDM • reporting regions only')}
+
+if os.getenv('ENABLE_RAINVIEWER','1')=='1':
+    FEEDS['radar']=(radar,600,1800,'Weather data by RainViewer · https://www.rainviewer.com/ · past radar frames')
+
+def count(k,rows):
+    if k=='weather': return len(rows)
+    if k=='sewage': return sum(r.get('status')==1 for r in rows)
+    return len(rows)
+
+def history_value(k,rows):
+    key={'weather':'wind','air':'index'}.get(k)
+    if key:
+        vals=[r[key] for r in rows if isinstance(r.get(key),(float,int))];return sum(vals)/len(vals) if vals else None
+    if k=='flood':return sum(r.get('severity')==3 for r in rows)
+    if k=='quake':return sum(0<=(dt.datetime.now(UTC)-dt.datetime.fromisoformat(r['time'])).total_seconds()<=604800 for r in rows if r.get('time'))
+    return count(k,rows)
+
+def event_candidates(k,rows):
+    if k=='flood':return [r for r in rows if r.get('severity',4)<=2]
+    if k=='quake':return [r for r in rows if r.get('magnitude') is not None and r['magnitude']>=1.5]
+    if k=='sewage':return [r for r in rows if r.get('status')==1]
+    return []
+
+def is_recent_event(k,r):
+    stamp=r.get('time')
+    if not stamp:return False
+    try: age=(dt.datetime.now(UTC)-dt.datetime.fromisoformat(stamp)).total_seconds()
+    except (ValueError,TypeError):return False
+    return -60<=age<=({'quake':86400,'flood':21600,'sewage':7200}.get(k,3600))
+
+def store(k,rows):
+    coverage=rows.get('coverage') if isinstance(rows,dict) else None
+    if isinstance(rows,dict): rows=rows['rows']
+    with LOCK:
+        previous=STATE.get(k,{}); old=SEEN.get(k); candidates=event_candidates(k,rows); ids={str(r['id'])+':'+str(r.get('time')) for r in candidates}
+        if old is not None:
+            for r in candidates:
+                token=str(r['id'])+':'+str(r.get('time'))
+                if token not in old and 'lat' in r and is_recent_event(k,r) and (not coverage or previous.get('coverage',{}).get(r.get('company'),{}).get('status')=='available'):
+                    EVENT.append(dict(r,topic=k,eventId=k+':'+token,detectedAt=now()))
+        SEEN[k]=ids | (old or set())
+        if len(SEEN[k])>15000:SEEN[k]=ids
+        del EVENT[:-50]
+        STATE[k]={'rows':rows,'fetchedAt':now(),'error':None,'source':FEEDS[k][3],**({'coverage':coverage} if coverage is not None else {})}
+        if coverage is not None and {n for n,v in coverage.items() if v['status']=='available'} != {n for n,v in previous.get('coverage',{}).items() if v['status']=='available'}: HISTORY[k]=[]
+        h=HISTORY.setdefault(k,[]); h.append({'time':now(),'value':history_value(k,rows)}); del h[:-288]
+        persist()
+
+def persist():
+    # Optional Railway volume; atomic replacement avoids half-written files on restart.
+    if os.getenv('NO_POLL')=='1' or os.getenv('DISABLE_CACHE')=='1':return
+    try:
+        CACHE_PATH.parent.mkdir(parents=True,exist_ok=True)
+        tmp=CACHE_PATH.with_suffix('.tmp')
+        tmp.write_text(json.dumps({'version':1,'history':HISTORY,'coverage':{k:v.get('coverage',{}) for k,v in STATE.items() if k=='sewage'}}))
+        os.replace(tmp,CACHE_PATH)
+    except OSError as e:print('History cache unavailable:',e,flush=True)
+
+def restore():
+    try:
+        d=json.loads(CACHE_PATH.read_text())
+        if d.get('version')!=1:return
+        with LOCK:
+            for k,h in d.get('history',{}).items():
+                if k in FEEDS and isinstance(h,list):HISTORY[k]=[x for x in h if isinstance(x,dict) and x.get('time') and 0<=(dt.datetime.now(UTC)-dt.datetime.fromisoformat(x['time'])).total_seconds()<172800][-288:]
+            # Do not restore current rows or event queue: new process must fetch fresh data.
+            # First poll is always baseline, preventing restart-driven false alerts.
+            for k,v in d.get('coverage',{}).items():
+                if k in FEEDS:STATE[k]={'rows':None,'fetchedAt':None,'source':FEEDS[k][3],'coverage':v}
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):pass
+
+def worker(k):
+    fn,interval,_,source=FEEDS[k]
+    while not STOP.is_set():
+        try:store(k,fn())
+        except Exception as e:
+            with LOCK:STATE.setdefault(k,{'rows':None,'fetchedAt':None,'source':source})['error']=str(e)[:160]
+            print(k, 'feed error:', str(e),flush=True)
+        STOP.wait(interval)
+
+def snapshot():
+    with LOCK:
+        result={}
+        for k,(_,_,ttl,source) in FEEDS.items():
+            d=STATE.get(k,{'rows':None,'fetchedAt':None,'error':None,'source':source}); stamp=d.get('fetchedAt'); age=(dt.datetime.now(UTC)-dt.datetime.fromisoformat(stamp)).total_seconds() if stamp else None
+            status='pending' if not stamp and not d.get('error') else 'unavailable' if not stamp else 'stale' if d.get('error') or age>ttl else 'available'
+            result[k]={**d,'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':HISTORY.get(k,[])[:],'count':count(k,d['rows']) if d.get('rows') is not None else None}
+        return {'generatedAt':now(),'feeds':result,'events':[e for e in EVENT if (dt.datetime.now(UTC)-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self,*args,**kwargs):super().__init__(*args,directory=str(ROOT/'public'),**kwargs)
+    def do_GET(self):
+        p=u.urlsplit(self.path).path
+        if p in ('/api/live','/health'):
+            data=snapshot() if p=='/api/live' else {'ok':True,'feeds':{k:v['status'] for k,v in snapshot()['feeds'].items()}}
+            b=json.dumps(data,ensure_ascii=False).encode();self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b);return
+        if p=='/broadcast':self.path='/index.html'
+        super().do_GET()
+
+if __name__=='__main__':
+    if os.getenv('NO_POLL')!='1':
+        restore()
+        for k in FEEDS:threading.Thread(target=worker,args=(k,),daemon=True).start()
+    server=ThreadingHTTPServer(('0.0.0.0',int(os.getenv('PORT','8080'))),Handler);print('Britain Live listening',server.server_address,flush=True)
+    try:server.serve_forever()
+    finally:STOP.set();server.server_close()

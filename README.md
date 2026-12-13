@@ -1,0 +1,62 @@
+# Britain Live — V0.6 broadcast prototype
+
+Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime dependency installation; optional external radar tiles are enabled by default. Bundled static NASA Blue Marble imagery. Python 3.12+ standard library; browser Canvas and CSS. Not an official emergency alert service.
+
+## Deploy to Railway
+
+1. Unzip this directory. Create a new Railway project/service (do not reuse an unrelated production project).
+2. With the Railway CLI installed and authenticated, run `railway init` in this directory, then `railway up`. Alternatively commit these files to a new GitHub repository and deploy that repository in Railway. Railway builds the included Dockerfile.
+3. In the service Networking settings generate a public domain. Open `https://YOUR-DOMAIN/broadcast`. `/health` gives process and feed statuses; `/api/live` shows source data and errors. A healthy HTTP process does not imply every external feed is healthy.
+4. Check all five feed statuses before broadcasting. An unavailable feed is shown as unavailable, not zero. Inspect Railway logs for upstream errors. Railway hosting itself may incur charges; the API integrations are intended for free non-commercial use.
+
+## Data and limitations
+
+| Feed | Source | Poll interval | Scope |
+|---|---|---|---|
+| Weather | Open-Meteo forecast API | 15 min | Modelled current conditions sampled at 24 UK locations; not measured rain radar |
+| Observed radar | RainViewer Weather Maps API | 10 min | Recent radar frame animation; disable with ENABLE_RAINVIEWER=0 |
+| Weather map grid | Open-Meteo forecast API | 60 min | 99 additional model sampling points; interpolated precipitation and wind |
+| Floods | Environment Agency flood-monitoring API | 5 min | EA published warnings; England coverage, Wales not verified, Scotland/NI not connected |
+| Earthquakes | BGS UK GeoRSS | 10 min | Reports in and around UK; magnitude parsing must be checked against live XML |
+| Air | Open-Meteo / CAMS ENSEMBLE | 60 min | Modelled European AQI and pollutant values at the same 24 locations; not UK DAQI or monitored measurements |
+| Storm overflows | Thames, Wessex, Northumbrian and South West Water / Stream ArcGIS layers | 10 min | Reporting company areas only; individual freshness checks; indicative EDM status, not confirmation of pollution |
+
+The free Open-Meteo hosted endpoints are for non-commercial use, subject to its limits and attribution. Budget: 24 locations × (96 weather + 24 air polls) = approximately 2,880 location requests per day plus 99 × 24 = 2,376 grid location requests, or 5,256 total, before provider weighting or multiple instances. Run only one instance initially. Confirm actual usage against current quotas. Attribution: Open-Meteo https://open-meteo.com/ and CAMS ENSEMBLE https://atmosphere.copernicus.eu/. EA: This uses Environment Agency flood and river level data from the real-time data API (Beta). BGS: Contains British Geological Survey materials © UKRI [current year]. Thames Water/Stream: check dataset licence before public broadcast. Map: GSHHG intermediate-resolution coastlines, clipped and simplified, LGPL; see map-source/NOTICE.txt and rebuild script. Model precipitation is interpolated from nearby valid grid points, with fallback to sampled city locations if the grid is unavailable; model precipitation is used only as a fallback when radar is missing or disabled. Wind particles use closest model sample, not exact winds along their entire path. The raster is a static, colour-graded NASA Blue Marble image, not live satellite imagery. No fabricated data or synthetic alerts on the live page. No river level charts in this version. Provider-side freshness may differ from fetch time. Current feed data are in memory. History is cached atomically on disk; restart resets the event baseline and waits for fresh current data. For persistence across Railway redeploys, mount a Railway volume at /data and set DATA_DIR=/data (optional, may incur storage charges). No guarantee of API uptime.
+
+## On-air behaviour
+
+30-second rotation: overview, weather, flooding, earthquakes, air quality, storm overflows. Periodic regional framing and smooth map camera transitions. Newly detected mapped flood warnings, BGS earthquakes of parsed magnitude >=1.5 and active overflow indications can interrupt the loop after an initial 7-second hold; 24-second spotlight. Existing events on first fetch are not presented as new. Incident markers pulse; model wind particles move; panels fade. Live UK clock. Data collection server-side; browsers fetch cached snapshots every 15 seconds. No accounts, advertisements or SEO features.
+
+## OBS and YouTube
+
+In OBS add a Browser Source with the Railway `/broadcast` URL, width 1920, height 1080, 30 FPS; set canvas/output to 1920×1080 at 30 FPS. Configure YouTube Live in OBS using your account or stream key. Keep OBS and the host machine running. Do not put a YouTube stream key in the website or repo. Test privately/unlisted first. This service does not encode or upload video and contains no music.
+
+## Local checks
+
+`python server.py` starts on port 8080 (or `PORT`). `NO_POLL=1` starts a no-network test server. `python -m unittest -v` runs fixture-based adapter/event/state checks. `node --check public/app.js` checks JS syntax. Live endpoint connectivity and HTTP browser navigation must still be checked on deployment. Sixteen backend fixture tests and a Chromium in-memory page smoke test passed. Browser smoke test uses synthetic fixtures, not live data; install Playwright and adjust the Chromium executable path if needed, then run `python checks/browser_smoke.py`. No API keys are embedded. Chromium network navigation was blocked in the development environment; the smoke test embeds the production HTML/CSS/JS and local map assets and supplies fixture JSON. Actual HTTP navigation and live upstream connectivity remain unverified.
+
+## V0.2 changes
+
+Detailed coastlines and regional map framing, redesigned headline metrics and sparklines, more readable five topic scenes, weather model freshness validation, filtering old incident reports, overflow source timestamp checks, client fetch timeout, meaningful news ticker, and layout fixes discovered by Chromium testing. Charts accumulate after startup rather than inventing historical data. The test screenshot is explicitly marked as test data. Radar is not integrated: RainViewer’s current free tier is described as personal/educational; public broadcast permission is not established. Wales/Scotland/Northern Ireland flood feeds and further water companies remain outstanding. The Thames feed fields/status codes and BGS feed URL were checked against publisher documentation, not a real live response.
+
+## V0.3 changes
+
+Bundled static NASA Earth Observatory Blue Marble terrain, 99-point precipitation and wind model grid, more legible colour legend, cached coastline rendering, more prominent wind particles, topic highlighting, rotating ticker, regional weather camera sequence, four-nation city strip and redesigned editorial panels. All six scenes checked at 1920×1080 with labelled fixtures; incident recovery and stale-data handling checked. The free Open-Meteo API budget is an estimate, subject to provider weighting and limits. Genuine animated rainfall radar, further flood/overflow coverage, persistent history and a deployed soak test remain outstanding. Public broadcast should not begin until feed permissions and actual connectivity have been verified. The visual target is not yet fully met, especially the radar and high-resolution regional map detail.
+
+## V0.4 changes
+
+RainViewer radar is enabled by default for the intended small non-monetised community project, with visible credit and a link in this documentation: https://www.rainviewer.com/. The provider describes its free service as personal, educational and small-scale community use; public continuous broadcast permission is not explicitly confirmed. Review the terms at https://www.rainviewer.com/api.html if the project grows or changes purpose. To disable the feed, set ENABLE_RAINVIEWER=0 in Railway. The browser loads recent radar tiles directly, caches the current frames, animates them with a timestamp, retries failures with throttling, and falls back to labelled model precipitation if no fresh complete frame is available. No API key or paid map service is required. The five main topic panels remain independent of radar availability. Redesigned overview cards and sparklines, larger metrics, topic detail strips and source-specific captions. Live external responses, wider UK flooding/overflow coverage, durable history and extended live soak testing are still outstanding.
+
+## V0.5 changes
+
+Aligned five-row national overview, time-based trend charts with change labels, clearer broadcast typography and data tables, cached wind field lookups, more visible wind streaks, map distance scale, regional locator inset, reference town labels and calculated straight-line incident distances. Test fixture histories now vary by feed and end at the displayed metric. All 12 backend fixture tests, six scene layout checks, incident layout and recovery, stale feed handling and intercepted radar playback/fallback passed. Real upstream connectivity, full UK flood/overflow coverage, higher-resolution regional terrain and long-duration deployment tests remain outstanding. Screenshots are labelled synthetic test data, not actual current conditions.
+
+## V0.6 changes
+
+Four individually checked storm-overflow company integrations (Thames Water, Wessex Water, Northumbrian Water and South West Water). Only current reporting companies are counted; stale or missing monitor timestamps produce unknown status. A recovered company establishes its own baseline rather than triggering false new incidents. Comparison history resets on coverage changes. The overview and detail panels show partial coverage explicitly, and no national total is claimed. Company layer schemas were checked in their published ArcGIS REST directories; live requests could not be executed from this development environment.
+
+Every topic now has a map tour: after 11 seconds, it zooms to an existing relevant mapped report or regional view, then returns to the national view at 24 seconds. Existing reports are clearly distinguished from newly detected incidents. Added national city reference labels to non-weather scenes, improved visual hierarchy, reduced stale queued incidents, and fitted the additional provider rows to the 1080p layout.
+
+History is written atomically to DATA_DIR/history.json (default /tmp/britain-live), and retained for up to 48 hours and 288 samples per feed. Current incident data are never restored as fresh. A persistent Railway volume is optional.
+
+Checks: 16 backend fixture tests; all six scenes at 1920x1080; existing-event map zoom and return; incident interruption recovery; stale feed handling; simulated radar frame switching and fallback; no browser JavaScript exceptions. These are controlled tests, not proof of upstream connectivity or continuous uptime. Remaining acceptance gaps: live API validation and soak test on the target host; full UK flood/overflow coverage; original-render terrain detail.
