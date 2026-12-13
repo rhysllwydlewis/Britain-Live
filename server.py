@@ -190,15 +190,20 @@ def overflow():
 
 FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(floods,300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream • CC BY 4.0 • indicative EDM • reporting regions only')}
 
+from energy import create_feeds
+FEEDS.update(create_feeds(js,iso,num,txt,point))
+
 if os.getenv('ENABLE_RAINVIEWER','1')=='1':
     FEEDS['radar']=(radar,600,1800,'Weather data by RainViewer · https://www.rainviewer.com/ · past radar frames')
 
 def count(k,rows):
     if k=='weather': return len(rows)
     if k=='sewage': return sum(r.get('status')==1 for r in rows)
+    if k=='powercuts':return sum(r.get('customers',0) for r in rows)
     return len(rows)
 
 def history_value(k,rows):
+    if k.startswith('energy_'):return rows[-1].get('value') if rows else None
     key={'weather':'wind','air':'index'}.get(k)
     if key:
         vals=[r[key] for r in rows if isinstance(r.get(key),(float,int))];return sum(vals)/len(vals) if vals else None
@@ -210,6 +215,7 @@ def event_candidates(k,rows):
     if k=='flood':return [r for r in rows if r.get('severity',4)<=2]
     if k=='quake':return [r for r in rows if r.get('magnitude') is not None and r['magnitude']>=1.5]
     if k=='sewage':return [r for r in rows if r.get('status')==1]
+    if k=='powercuts':return [r for r in rows if r.get('customers',0)>=100]
     return []
 
 def is_recent_event(k,r):
@@ -217,7 +223,7 @@ def is_recent_event(k,r):
     if not stamp:return False
     try: age=(dt.datetime.now(UTC)-dt.datetime.fromisoformat(stamp)).total_seconds()
     except (ValueError,TypeError):return False
-    return -60<=age<=({'quake':86400,'flood':21600,'sewage':7200}.get(k,3600))
+    return -60<=age<=({'quake':86400,'flood':21600,'sewage':7200,'powercuts':7200}.get(k,3600))
 
 def store(k,rows):
     coverage=rows.get('coverage') if isinstance(rows,dict) else None
@@ -227,7 +233,7 @@ def store(k,rows):
         if old is not None:
             for r in candidates:
                 token=str(r['id'])+':'+str(r.get('time'))
-                if token not in old and 'lat' in r and is_recent_event(k,r) and (not coverage or previous.get('coverage',{}).get(r.get('company'),{}).get('status')=='available'):
+                if token not in old and 'lat' in r and 'lon' in r and is_recent_event(k,r) and (not coverage or previous.get('coverage',{}).get(r.get('company'),{}).get('status')=='available'):
                     EVENT.append(dict(r,topic=k,eventId=k+':'+token,detectedAt=now()))
         SEEN[k]=ids | (old or set())
         if len(SEEN[k])>15000:SEEN[k]=ids
@@ -243,7 +249,7 @@ def persist():
     try:
         CACHE_PATH.parent.mkdir(parents=True,exist_ok=True)
         tmp=CACHE_PATH.with_suffix('.tmp')
-        tmp.write_text(json.dumps({'version':1,'history':HISTORY,'coverage':{k:v.get('coverage',{}) for k,v in STATE.items() if k=='sewage'}}))
+        tmp.write_text(json.dumps({'version':1,'history':HISTORY,'coverage':{k:v.get('coverage',{}) for k,v in STATE.items() if k in ('sewage','powercuts')}}))
         os.replace(tmp,CACHE_PATH)
     except OSError as e:print('History cache unavailable:',e,flush=True)
 
@@ -303,7 +309,7 @@ class Handler(SimpleHTTPRequestHandler):
             core=('weather','weather_grid','flood','quake','air','sewage')
             ready=all(statuses.get(k)=='available' for k in core)
             partial=[k for k,v in snap['feeds'].get('sewage',{}).get('coverage',{}).items() if v.get('status')!='available']
-            data=snap if p=='/api/live' else broadcast_snapshot(snap) if p=='/api/broadcast' else {'ok':True if p=='/health' else ready,'ready':ready,'feeds':statuses,'partialOverflowProviders':partial}
+            data=snap if p=='/api/live' else broadcast_snapshot(snap) if p=='/api/broadcast' else {'ok':True if p=='/health' else ready,'ready':ready,'feeds':statuses,'partialOverflowProviders':partial,'partialPowercutProviders':[k for k,v in snap['feeds'].get('powercuts',{}).get('coverage',{}).items() if v.get('status')!='available']}
             b=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
             def accepts_gzip():
                 for token in self.headers.get('Accept-Encoding','').split(','):

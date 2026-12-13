@@ -1,0 +1,149 @@
+"""Official energy feeds. Independent polling and timestamp validation; GB, not UK totals."""
+import datetime as dt
+import urllib.parse as u
+
+ELEXON='https://data.elexon.co.uk/bmrs/api/v1'
+CI='https://api.carbonintensity.org.uk'
+UKPN='https://ukpowernetworks.opendatasoft.com/api/explore/v2.1/catalog/datasets/ukpn-national-energy-outage'
+NPG='https://northernpowergrid.opendatasoft.com/api/explore/v2.1/catalog/datasets/live-power-cuts-data'
+OPERATORS=('UK Power Networks','Northern Powergrid')
+FUELS={'BIOMASS','CCGT','COAL','INTELEC','INTEW','INTFR','INTGRNL','INTIFA2','INTIRL','INTNED','INTNEM','INTNSL','INTVKL','NPSHYD','NUCLEAR','OCGT','OIL','OTHER','PS','WIND'}
+REGIONS={1:(57.4,-4.5),2:(55.8,-3.7),3:(54.0,-2.7),4:(55.0,-1.7),5:(53.8,-1.1),6:(53.1,-3.4),7:(51.7,-3.6),8:(52.6,-2.0),9:(52.8,-.8),10:(52.4,1.0),11:(51.5,-.13),12:(51.2,.7),13:(50.7,-3.6),14:(51.3,-1.8)}
+UTC=dt.timezone.utc
+
+def window(minutes):
+    end=dt.datetime.now(UTC)
+    return {'from':(end-dt.timedelta(minutes=minutes)).isoformat(),'to':end.isoformat()}
+
+def create_feeds(js,iso,num,txt,point):
+    def request(base,path='',params=None):
+        return js(base+path+('?' + u.urlencode(params) if params else ''))
+    def records(raw):
+        v=raw.get('data') if isinstance(raw,dict) else raw
+        if not isinstance(v,list):raise ValueError('Expected data array')
+        return v
+    def fresh(t,minutes):
+        if not t:return False
+        age=(dt.datetime.now(UTC)-dt.datetime.fromisoformat(t)).total_seconds()
+        return -120<=age<=minutes*60
+    def series(raw,field,stamp='startTime',maxage=120,limit=96,scale=1):
+        by={}
+        for r in records(raw):
+            t=iso(r.get(stamp));v=num(r.get(field))
+            if t and v is not None and fresh(t,maxage):by[t]={'id':t,'time':t,'value':v/scale}
+        if not by:raise ValueError('No current readings')
+        return sorted(by.values(),key=lambda x:x['time'])[-limit:]
+    def demand():
+        r=records(request(ELEXON,'/demand/outturn',window(1440)))
+        by={}
+        for x in r:
+            t=iso(x.get('startTime')); pub=iso(x.get('publishTime'));v=num(x.get('initialDemandOutturn'))
+            if t and pub and v is not None and v>=0 and fresh(t,1500) and (t not in by or pub>by[t]['published']):
+                by[t]={'id':t,'time':t,'published':pub,'value':v/1000}
+        out=sorted(by.values(),key=lambda x:x['time'])[-48:]
+        if not out or not fresh(out[-1]['time'],120):raise ValueError('Demand outturn overdue')
+        return out
+    def generation():
+        w=window(25);r=records(request(ELEXON,'/datasets/FUELINST/stream',{'publishDateTimeFrom':w['from'],'publishDateTimeTo':w['to']}))
+        groups={}
+        for x in r:
+            t=iso(x.get('startTime'));pub=iso(x.get('publishTime'));f=txt(x.get('fuelType'));v=num(x.get('generation'))
+            if fresh(t,30) and pub and f and v is not None:groups.setdefault((t,pub),{})[f]=v
+        complete=[(k,v) for k,v in groups.items() if FUELS<=set(v)]
+        if not complete:raise ValueError('No complete FUELINST interval')
+        (t,pub),v=max(complete,key=lambda x:x[0])
+        return [{'id':f,'name':f,'time':t,'published':pub,'mw':mw} for f,mw in sorted(v.items())]
+    def frequency():
+        return series(request(ELEXON,'/system/frequency',window(35)),'frequency','measurementTime',40,140)
+    def forecast():
+        by={}
+        for x in records(request(ELEXON,'/forecast/demand/day-ahead')):
+            t=iso(x.get('startTime'));pub=iso(x.get('publishTime'));v=num(x.get('nationalDemand'))
+            if x.get('boundary') not in ('N',None) or not t or not fresh(pub,1440) or v is None:continue
+            age=(dt.datetime.fromisoformat(t)-dt.datetime.now(UTC)).total_seconds()
+            if -1800<=age<=43200 and (t not in by or pub>by[t]['published']):by[t]={'id':t,'time':t,'published':pub,'value':v/1000}
+        if not by:raise ValueError('No current demand forecast')
+        return sorted(by.values(),key=lambda x:x['time'])
+    def price():
+        by={}
+        for x in records(request(ELEXON,'/balancing/pricing/market-index',window(1500))):
+            t=iso(x.get('startTime'));v=num(x.get('price'));vol=num(x.get('volume'))
+            if x.get('dataProvider')=='APXMIDP' and fresh(t,1500) and v is not None and vol is not None and vol>0:
+                by[t]={'id':t,'time':t,'value':v,'volume':vol,'provider':'APXMIDP'}
+        out=sorted(by.values(),key=lambda x:x['time'])[-48:]
+        if not out or not fresh(out[-1]['time'],180):raise ValueError('Market index price overdue')
+        return out
+    def notices():
+        out=[]
+        for x in records(request(ELEXON,'/system/warnings',window(1440))):
+            t=iso(x.get('publishTime'));title=txt(x.get('warningType'));body=txt(x.get('warningText'))
+            if fresh(t,1440) and title and body:out.append({'id':t+':'+title,'time':t,'name':title,'detail':body[:450]})
+        return sorted(out,key=lambda x:x['time'],reverse=True)[:15]
+    def carbon():
+        out=[]
+        for x in records(request(CI,'/intensity')):
+            t=iso(x.get('from'));i=x.get('intensity') or {};actual=num(i.get('actual'));v=actual if actual is not None else num(i.get('forecast'))
+            if fresh(t,120) and v is not None:out.append({'id':t,'time':t,'value':v,'kind':'actual' if actual is not None else 'forecast','index':txt(i.get('index'))})
+        if not out:raise ValueError('Carbon intensity overdue')
+        return out
+    def mix():
+        raw=request(CI,'/generation').get('data') or {};t=iso(raw.get('from'));items=raw.get('generationmix')
+        if not fresh(t,120) or not isinstance(items,list):raise ValueError('Generation mix unavailable')
+        out=[{'id':txt(x.get('fuel')),'name':txt(x.get('fuel')),'time':t,'value':num(x.get('perc'))} for x in items]
+        if any(x['value'] is None or x['value']<0 for x in out) or not {'wind','solar','hydro','biomass','gas','nuclear','imports'}<=set(x['id'] for x in out) or abs(sum(x['value'] for x in out)-100)>2:raise ValueError('Incomplete mix')
+        return out
+    def regions():
+        out=[]
+        for x in records(request(CI,'/regional')):
+            t=iso(x.get('from'))
+            if not fresh(t,120):continue
+            for r in x.get('regions',[]):
+                i=r.get('regionid');v=num((r.get('intensity') or {}).get('forecast'))
+                if i in REGIONS and v is not None:out.append({'id':str(i),'name':txt(r.get('shortname')),'time':t,'value':v,'index':txt(r['intensity'].get('index')),'lat':REGIONS[i][0],'lon':REGIONS[i][1]})
+        if len({r['id'] for r in out})!=14:raise ValueError('Incomplete regional carbon data')
+        return out
+    def ods(base):
+        metadata=request(base).get('metas',{}).get('default',{})
+        stamp=iso(metadata.get('data_processed') or metadata.get('modified'))
+        if not fresh(stamp,90):raise ValueError('Outage dataset overdue')
+        result=[];offset=0
+        while True:
+            raw=request(base,'/records',{'limit':100,'offset':offset});items=raw.get('results');total=raw.get('total_count')
+            if not isinstance(items,list) or not isinstance(total,int) or total>5000:raise ValueError('Unexpected outage pagination')
+            result.extend(items)
+            if len(result)>=total:break
+            if not items:raise ValueError('Incomplete outage data')
+            offset+=len(items)
+        return result,stamp
+    def normalize_outages(name,raw,stamp):
+        groups={}
+        for x in raw:
+            if name=='UK Power Networks':
+                i=txt(x.get('fault_id'));n=num(x.get('confirmed_off'));status=txt(x.get('status')).lower()
+                if x.get('date_of_restoration') or status in ('complete','completed','resolved','restored','cancelled'):continue
+                t=iso(x.get('outage_start_date'));updated=iso(x.get('as_at_date'));area=txt(x.get('licence_area'));p=x.get('geo_point_2d') or {};etr=iso(x.get('etr'))
+            else:
+                i=txt(x.get('incidentid') or x.get('reference'));n=num(x.get('totalconfirmedpowercut'));status=num(x.get('incidentstatus'))
+                if status is None or not 2<=status<=7:continue
+                t=iso(x.get('loggedtime'));updated=stamp;area=txt(x.get('area'));p={'lat':x.get('lat'),'lon':x.get('lng')};etr=iso(x.get('estimatedtimetillresolution'))
+            if not i or n is None or n<=0 or not t or not fresh(updated,90):continue
+            # No individual addresses, postcodes or provider internal references are displayed.
+            coord=point(p.get('lat'),p.get('lon'))
+            item={'id':name+':'+i,'name':area or name,'company':name,'customers':int(n),'time':t,'updated':updated,'etr':etr,'detail':name}
+            if coord:item.update(lat=round(coord['lat'],2),lon=round(coord['lon'],2))
+            # Multiple postcode rows can describe the same incident. Never add them together.
+            if i not in groups or item['customers']>groups[i]['customers']:groups[i]=item
+        return list(groups.values())
+    def outages():
+        out=[];coverage={}
+        for name,base in zip(OPERATORS,(UKPN,NPG)):
+            try:
+                raw,stamp=ods(base);rr=normalize_outages(name,raw,stamp);out+=rr
+                coverage[name]={'status':'available','customers':sum(x['customers'] for x in rr),'incidents':len(rr),'updated':stamp}
+            except Exception:
+                coverage[name]={'status':'unavailable','customers':None,'incidents':None}
+        if not any(x['status']=='available' for x in coverage.values()):raise ValueError('No outage operators reporting')
+        return {'rows':sorted(out,key=lambda x:-x['customers']),'coverage':coverage}
+    elex='Contains BMRS data © Elexon Limited copyright and database right '+str(dt.datetime.now(UTC).year)
+    ci='Carbon Intensity API (NESO and partners) · CC BY 4.0'
+    return {'energy_demand':(demand,300,1200,elex),'energy_generation':(generation,300,900,elex),'energy_frequency':(frequency,60,300,elex),'energy_forecast':(forecast,900,3600,elex),'energy_price':(price,600,1800,elex),'energy_notices':(notices,300,900,elex),'energy_carbon':(carbon,600,1800,ci),'energy_mix':(mix,600,1800,ci),'energy_regions':(regions,600,1800,ci),'powercuts':(outages,300,900,'UK Power Networks · CC BY 4.0; Northern Powergrid · Open Data Licence v1.0')}
