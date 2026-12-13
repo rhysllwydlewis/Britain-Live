@@ -20,3 +20,6 @@ main{grid-template-columns:585px 770px 565px}.left-rail{padding:13px 9px 13px 16
 .railcount .topic-icon{width:25px;height:25px;flex:0 0 25px;vertical-align:middle;color:#f56e76}.railcount.warning .topic-icon{color:#ffb74f}.railcount.alertlevel .topic-icon{color:#e8d66c}.legend-symbols{display:grid;gap:3px;margin-top:6px;border-top:1px solid #66839c55;padding-top:6px}.legend-symbol{display:flex;align-items:center;gap:5px;line-height:1.15;font-size:12px}.legend-symbol .topic-icon{width:18px;height:18px;flex:0 0 18px;color:var(--marker)}.forecast-strip svg{width:56px;height:42px;filter:drop-shadow(0 1px 1px #0005)}.forecast-strip svg use{pointer-events:none}.mapcredit{font-size:11px;max-width:calc(100% - 20px)}
 
 .right[data-view=overview] .source:before{content:none}.source-heading{display:flex;align-items:center;gap:7px;color:#e4effc;font-size:16px;margin-bottom:3px}.source-heading .topic-icon{width:20px;height:20px;color:#c0e1ff}.source-heading b{letter-spacing:.5px}
+
+/* V1.2 dark vector map */
+.map{background:#151e30}.mapcredit{font-size:11px;color:#b7c4ce;line-height:1.25;background:rgba(15,24,38,.72);padding:3px 5px;max-width:calc(100% - 22px)}

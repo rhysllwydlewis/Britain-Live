@@ -16,7 +16,7 @@ Primary design: [`clean-dashboard-original.png`](../renders/clean-dashboard-orig
 | Map symbols | `bl-marker-quake`, `bl-marker-overflow`, `bl-marker-air`, `bl-marker-city` | Contrast-stroked scalable shapes, cached at 2× on the live canvas; colours and shapes match the map legend. |
 | Source information | `bl-info` | Used in the source-card heading. |
 | Asset catalogue and checks | `checks/asset_audit.py` | Renders every actual symbol and the three panel SVGs in Chromium; checks IDs, glyph bounds, asset references and sprite synchronisation. |
-| Existing geographical fallback | `public/terrain.jpg`, `public/map.json` | Real satellite-derived data and vector coastline. Attribution retained. Not a generated map. |
+| Dark vector basemap | `public/assets/dark-map.js`, `public/assets/uk-boundaries-2022.json`, `public/map.json` | GSHHG coastline, ONS 2022 upper-tier and nation boundaries. The old terrain JPEG is retained but not rendered. |
 
 All SVGs are original vector reconstructions. The icon sprite is inlined once in `public/index.html` to prevent duplicated gradient IDs and external asset load races; the separate SVG is its editable master. If the sprite changes, update the inline copy using `checks/sync_assets.py`.
 
@@ -26,7 +26,7 @@ All SVGs are original vector reconstructions. The icon sprite is inlined once in
 |---|---|
 | Weather values, forecast and wind | Open-Meteo; Canvas particles, live forecast icon selection; model estimates labelled. |
 | Observed precipitation | RainViewer past radar tiles, with current opaque frame paths; model interpolation is explicitly labelled fallback. |
-| Map base and camera | NASA GIBS Blue Marble tiles with local terrain fallback; geographic projection, regional pan and zoom, real coordinates. Partial tile loading is supported. |
+| Map base and camera | Bundled vector paths and geographic projection; regional pan and zoom, real coordinates. No base-map tile requests. |
 | Flood counts and warning markers | Environment Agency; coverage is England only unless separately verified. |
 | Earthquake points and magnitude chart | BGS; time and magnitude plotted from reports. |
 | Air quality bars and status | CAMS/Open-Meteo European AQI; not UK DAQI. |

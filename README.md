@@ -1,17 +1,21 @@
-# Britain Live — V1.1 asset-led broadcast build
+# Britain Live — V1.2 dark vector broadcast map
 
-Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime dependency installation; optional external radar tiles are enabled by default. Bundled static NASA Blue Marble imagery with shaded-relief detail. Python 3.12+ standard library; browser Canvas and CSS. Not an official emergency alert service.
+Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime dependency installation; optional external radar tiles are enabled by default. Bundled dark vector basemap with GSHHG coastline and ONS 2022 administrative boundaries. Python 3.12+ standard library; browser Canvas and CSS. Not an official emergency alert service.
 
 ## Mandatory visual acceptance standard
 
-**The working broadcast must match or exceed the original design renders before it is considered finished.** V1.1 remains unsigned-off pending visual and live-feed acceptance. All contributors and coding agents must read [the visual acceptance specification](docs/VISUAL-ACCEPTANCE.md) before making changes. Verify against actual 1080p browser screenshots and continuous animation, not generated mock-ups or backend tests alone.
+**The working broadcast must match or exceed the original design renders before it is considered finished.** V1.2 remains unsigned-off pending visual and live-feed acceptance. All contributors and coding agents must read [the visual acceptance specification](docs/VISUAL-ACCEPTANCE.md) before making changes. Verify against actual 1080p browser screenshots and continuous animation, not generated mock-ups or backend tests alone.
 
 
 [View all original reference renders](renders/) · [Primary visual benchmark](renders/clean-dashboard-original.png)
 
 ![Original design benchmark — illustrative data](renders/clean-dashboard-original.png)
 
-## Latest development pass — V1.1
+## Latest development pass — V1.2
+
+The new default map is an original dark vector broadcast basemap, with 217 upper-tier administrative areas from the ONS 2022 snapshot and separately highlighted national borders. It uses bundled data rather than external satellite tiles. Radar, model precipitation, wind and incident overlays remain dynamic. See [map design, implementation and attribution](docs/DARK-MAP-V12.md). The 2022 snapshot is administrative geography, not historic or ceremonial counties or later council reorganisations. Local browser checks used an explicitly labelled small boundary fixture; the full bundled data was independently checked for its four-nation area counts. Full live appearance and feed validation on Railway remain outstanding.
+
+## Previous development pass — V1.1
 
 The fixed asset library now contains 23 original scalable SVG symbols, three panel SVGs, and the broadcast design stylesheet. Map markers, warning counts and legends share the same visual symbols. See the [asset register](docs/ASSET-REGISTER.md), [V1.1 asset audit](docs/ASSET-AUDIT-V11.md), and reproducible asset catalogue generator (`python checks/asset_audit.py asset-catalogue.png`). All 23 glyphs and their references passed Chromium geometry checks; all 17 backend tests and six broadcast scene checks passed. The live map imagery and upstream coverage remain unverified on Railway, so visual parity is not yet signed off.
 
