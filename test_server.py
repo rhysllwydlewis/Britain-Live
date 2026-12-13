@@ -11,13 +11,13 @@ class Tests(unittest.TestCase):
  def test_hourly_forecast(self):
   import datetime as dt
   now=dt.datetime.now(server.UTC); times=[(now+dt.timedelta(hours=i)).isoformat() for i in range(-1,8)]
-  raw=[{'current':{'time':server.now(),'temperature_2m':8},'hourly':{'time':times,'temperature_2m':[9]*9,'precipitation':[.4]*9,'weather_code':[61]*9}} for _ in server.SITES]
+  raw=[{'current':{'time':server.now(),'temperature_2m':8},'hourly':{'time':times,'temperature_2m':[9]*9,'precipitation':[.4]*9,'weather_code':[61]*9,'is_day':[0]*9}} for _ in server.SITES]
   with mock.patch.object(server,'js',return_value=raw):
-   row=server.weather()[0];self.assertEqual(len(row['forecast']),6);self.assertEqual(row['forecast'][0]['code'],61);self.assertGreater(dt.datetime.fromisoformat(row['forecast'][0]['time']),now)
+   row=server.weather()[0];self.assertEqual(len(row['forecast']),6);self.assertEqual(row['forecast'][0]['code'],61);self.assertEqual(row['forecast'][0]['isDay'],0);self.assertGreater(dt.datetime.fromisoformat(row['forecast'][0]['time']),now)
  def test_weather_grid(self):
-  raw=[{'current':{'time':server.now(),'precipitation':1.2,'wind_speed_10m':18,'wind_direction_10m':240}} for _ in server.GRID]
+  raw=[{'current':{'time':server.now(),'precipitation':1.2,'wind_speed_10m':18,'wind_direction_10m':240,'cloud_cover':80}} for _ in server.GRID]
   with mock.patch.object(server,'js',return_value=raw):
-   rows=server.weather_grid();self.assertEqual(len(rows),99);self.assertEqual(rows[0]['rain'],1.2)
+   rows=server.weather_grid();self.assertEqual(len(rows),99);self.assertEqual(rows[0]['rain'],1.2);self.assertEqual(rows[0]['cloud'],80)
  def test_air(self):
   raw=[{'current':{'time':server.now(),'european_aqi':23,'pm2_5':5}} for _ in server.SITES]
   with mock.patch.object(server,'js',return_value=raw):self.assertEqual(server.air()[0]['index'],23)

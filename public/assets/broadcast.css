@@ -23,3 +23,6 @@ main{grid-template-columns:585px 770px 565px}.left-rail{padding:13px 9px 13px 16
 
 /* V1.2 dark vector map */
 .map{background:#151e30}.mapcredit{font-size:11px;color:#b7c4ce;line-height:1.25;background:rgba(15,24,38,.72);padding:3px 5px;max-width:calc(100% - 22px)}
+
+/* Pinned, local Meteocons: same footprint as our previous forecast SVGs. */
+.forecast-strip .forecast-icon{display:block;width:56px;height:42px;object-fit:contain;filter:drop-shadow(0 1px 1px #0005);margin-inline:auto;transform:scale(1.12);transform-origin:center}.cloud-note[hidden]{display:none!important}.cloud-note{font-size:11px;line-height:1.18;margin-top:3px}

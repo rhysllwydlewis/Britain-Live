@@ -61,11 +61,11 @@ GRID=[(f"Grid {lat:.1f},{lon:.1f}",lat,lon) for lat in [49+i*1.5 for i in range(
 def model(airmode=False,grid=False):
     sites=GRID if grid else SITES
     fields='european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone' if airmode else 'temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,weather_code'
-    if grid:fields='precipitation,wind_speed_10m,wind_direction_10m'
+    if grid:fields='precipitation,wind_speed_10m,wind_direction_10m,cloud_cover'
     url=('https://air-quality-api.open-meteo.com/v1/air-quality' if airmode else 'https://api.open-meteo.com/v1/forecast')
     params={'latitude':','.join(str(x[1]) for x in sites),'longitude':','.join(str(x[2]) for x in sites),'current':fields,'timezone':'GMT'}
     if not airmode:params['wind_speed_unit']='mph'
-    if not airmode and not grid:params.update(hourly='temperature_2m,precipitation,weather_code',forecast_days=2)
+    if not airmode and not grid:params.update(hourly='temperature_2m,precipitation,weather_code,is_day',forecast_days=2)
     data=js(url+'?'+u.urlencode(params)); out=[]
     if not isinstance(data,list) or len(data)!=len(sites):raise ValueError('Unexpected model response')
     for (name,lat,lon),r in zip(sites,data):
@@ -74,7 +74,7 @@ def model(airmode=False,grid=False):
         if abs((dt.datetime.now(UTC)-dt.datetime.fromisoformat(stamp)).total_seconds()) > (10800 if airmode else 5400): continue
         p=dict(id=name,name=name,lat=lat,lon=lon,time=stamp)
         if airmode:p.update(index=num(c.get('european_aqi')),pm25=num(c.get('pm2_5')),pm10=num(c.get('pm10')),no2=num(c.get('nitrogen_dioxide')),ozone=num(c.get('ozone')))
-        else:p.update(temp=num(c.get('temperature_2m')),rain=num(c.get('precipitation')),wind=num(c.get('wind_speed_10m')),direction=num(c.get('wind_direction_10m')),code=num(c.get('weather_code')))
+        else:p.update(temp=num(c.get('temperature_2m')),rain=num(c.get('precipitation')),wind=num(c.get('wind_speed_10m')),direction=num(c.get('wind_direction_10m')),code=num(c.get('weather_code')),cloud=num(c.get('cloud_cover')))
         if not airmode and not grid:
             h=r.get('hourly') or {}; times=h.get('time') or []; p['forecast']=[]
             for i,t in enumerate(times):
@@ -82,7 +82,7 @@ def model(airmode=False,grid=False):
                 if not t or dt.datetime.fromisoformat(t)<=dt.datetime.now(UTC):continue
                 def hv(k):
                     v=h.get(k) or []; return num(v[i]) if i<len(v) else None
-                p['forecast'].append(dict(time=t,temp=hv('temperature_2m'),rain=hv('precipitation'),code=hv('weather_code')))
+                p['forecast'].append(dict(time=t,temp=hv('temperature_2m'),rain=hv('precipitation'),code=hv('weather_code'),isDay=hv('is_day')))
                 if len(p['forecast'])>=6:break
         if any(p.get(k) is not None for k in (('index','pm25','pm10','no2','ozone') if airmode else ('temp','rain','wind'))): out.append(p)
     if not out:raise ValueError('No model values')
@@ -182,7 +182,7 @@ def overflow():
     if not any(v['status']=='available' for v in coverage.values()):raise ValueError('All overflow providers unavailable')
     return {'rows':sorted(rows,key=lambda r:r['id']),'coverage':coverage}
 
-FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • interpolated model precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(floods,300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream • indicative EDM • reporting regions only')}
+FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(floods,300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream • indicative EDM • reporting regions only')}
 
 if os.getenv('ENABLE_RAINVIEWER','1')=='1':
     FEEDS['radar']=(radar,600,1800,'Weather data by RainViewer · https://www.rainviewer.com/ · past radar frames')
