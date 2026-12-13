@@ -125,13 +125,21 @@ def weather_grid():return model(grid=True)
 def floods():
     data=js(EA+'id/floods'); items=data.get('items')
     if not isinstance(items,list): raise ValueError('Missing flood warnings array')
-    out=[]; recognised=0; attempts=0
-    # Prioritise warning geometry rather than spending the bounded request budget on alerts.
-    items=sorted((r for r in items if isinstance(r,dict)),key=lambda r:num(r.get('severityLevel')) or 99)
+    out=[]; recognised=0; attempts=0; current={}
+    # Reconcile warning updates before dropping withdrawn notices.
     for r in items:
+        if not isinstance(r,dict):continue
         severity=num(r.get('severityLevel'))
-        if severity not in (1,2,3,4): continue
+        identity=r.get('id') or r.get('@id') or r.get('floodAreaID')
+        if severity not in (1,2,3,4) or not identity:continue
         recognised+=1
+        stamp=iso(r.get('timeSeverityChanged') or r.get('timeRaised')) or ''
+        rank=(stamp,severity==4,-severity)
+        key=str(identity)
+        if key not in current or rank>current[key][0]:current[key]=(rank,r)
+    # Prioritise warning geometry rather than spending the bounded request budget on alerts.
+    for _,r in sorted(current.values(),key=lambda pair:num(pair[1].get('severityLevel'))):
+        severity=num(r.get('severityLevel'))
         if severity==4:continue
         area=r.get('floodArea') or {}; area=area if isinstance(area,dict) else {}
         p=point(area.get('lat'),area.get('long'))
@@ -280,6 +288,7 @@ def store(k,rows):
         del EVENT[:-50]
         STATE[k]={'rows':rows,'fetchedAt':now(),'error':None,'source':FEEDS[k][3],**({'coverage':coverage} if coverage is not None else {})}
         if coverage is not None and {n for n,v in coverage.items() if v['status']=='available'} != {n for n,v in previous.get('coverage',{}).items() if v['status']=='available'}: HISTORY[k]=[]
+        if k in MODEL_MAX_AGE and {r['id'] for r in rows}!={r['id'] for r in previous.get('rows') or []}:HISTORY[k]=[]
         h=HISTORY.setdefault(k,[]); h.append({'time':now(),'value':history_value(k,rows)}); del h[:-288]
         persist()
 
@@ -323,6 +332,13 @@ def worker(k):
             print(k,'feed error:',str(e),flush=True)
             # Rate limits retain the normal polling interval. Transient errors recover sooner.
             if getattr(e,'code',None)!=429:delay=retry_delay(interval,failures)
+            else:
+                retry=(getattr(e,'headers',None) or {}).get('Retry-After')
+                if retry:
+                    try:delay=max(interval,min(86400,int(retry)))
+                    except (ValueError,TypeError):
+                        stamp=iso(retry)
+                        if stamp:delay=max(interval,min(86400,(dt.datetime.fromisoformat(stamp)-dt.datetime.now(UTC)).total_seconds()))
         STOP.wait(delay)
 
 def snapshot():
@@ -345,6 +361,7 @@ def snapshot():
             if status=='available' and k=='energy_forecast':
                 if not any(source_fresh(r.get('published'),1440,at) and r.get('time','')>at.isoformat() for r in d['rows'] or []):status='stale'
             snapshot_history=HISTORY.get(k,[])[:]
+            if k in MODEL_MAX_AGE and len(d.get('rows') or [])!=len(STATE.get(k,{}).get('rows') or []):snapshot_history=[]
             if k=='sewage' and d.get('rows') is not None and 'coverage' in d:
                 # The dataset may still be fetch-fresh while individual monitors age out.
                 # Keep unknown monitors, but never count their old status as active.
