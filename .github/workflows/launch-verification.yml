@@ -1,0 +1,46 @@
+name: Production launch verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/launch-verification.yml'
+      - 'checks/launch_verify.py'
+permissions:
+  contents: read
+jobs:
+  launch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build exact production Docker image
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/commit.txt
+          docker build -t britain-live-launch .
+          docker run -d --name britain-live-launch -p 127.0.0.1:8080:8080 -e DISABLE_CACHE=1 britain-live-launch
+      - name: Install browser
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+      - name: Verify natural live rotation with actual data
+        run: |
+          set -o pipefail
+          python checks/launch_verify.py --seconds 195 2>&1 | tee evidence/launch.txt
+      - name: Preserve production logs
+        if: always()
+        run: |
+          mkdir -p evidence
+          docker logs britain-live-launch > evidence/docker.txt 2>&1 || true
+          docker rm -f britain-live-launch || true
+      - name: Upload launch evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launch-evidence-${{ github.sha }}
+          path: evidence/
+          retention-days: 30
