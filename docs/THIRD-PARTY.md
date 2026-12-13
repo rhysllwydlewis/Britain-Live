@@ -38,3 +38,7 @@ THE SOFTWARE.
 Twelve animated filled SVGs from upstream commit `0ccc40fcff96ac10e325b53d138fed27c4d18afa`, `production/fill/svg/`, are vendored under `public/assets/meteocons/`. The upstream MIT licence is included at `public/assets/meteocons/LICENSE.txt`. The icon selection and sizing are Britain Live code. https://github.com/basmilius/meteocons/tree/0ccc40fcff96ac10e325b53d138fed27c4d18afa/production/fill/svg
 
 OpenRadar (https://github.com/runopsrun/OpenRadar): studied its newest/adjacent-frame cache warming and graceful refresh approach; no OpenRadar code copied. Our bounded, fresh-frame selection is original code.
+
+## V1.6 provider data attribution
+
+Eight Stream company datasets use CC BY 4.0. Their exact official catalogue item links and data/coverage qualifications are listed in [RELEASE-V16.md](RELEASE-V16.md). RainViewer remains separate and subject to its API terms; no new paid API services added.
