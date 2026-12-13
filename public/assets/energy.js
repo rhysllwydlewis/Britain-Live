@@ -77,20 +77,46 @@ const Energy=(()=>{
    reserveMarker(q[0],q[1],20);const value=Math.abs(mw);city(label,value<100?num(value,0)+' MW':num(value/1000,2)+' GW',(p[0]+q[0])/2,(p[1]+q[1])/2);
   }
  }
- function map(i,t){
-  if(i===3&&!focus){flowMap(t);}
-  else if(i===2||focus?.topic==='powercuts'){
-   for(const r of get('powercuts')){if(!Number.isFinite(r.lat)||!Number.isFinite(r.lon))continue;const [x,y]=project(r.lon,r.lat);let size=Math.min(26,Math.max(11,8+Math.sqrt(r.customers)*.45));reserveMarker(x,y,size);ctx.save();ctx.fillStyle='#ff986b';ctx.strokeStyle='#26191c';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,size/2,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.restore();if(r.customers>=100)city(r.name,fmt(r.customers),x,y);}
-  }else if(i===4||i===0||i===1||i===5){
-   for(const r of get('energy_regions')){const [x,y]=project(r.lon,r.lat),c=carbonColour(r.value);mapMarker('marker-air',x,y,23,c);city(r.name,fmt(r.value),x,y);}
+ // Inspired by the UK Power Cuts project's separate incident overlay: outages
+ // remain visible independently of the active energy metric layer.
+ function outageMarkers(t,spotlight=false){
+  const mapped=get('powercuts').filter(r=>Number.isFinite(r.lat)&&Number.isFinite(r.lon));
+  // Nearby reports remain individually represented in the detail table.
+  // Group only visually overlapping markers, not provider incident records.
+  const clusters=[];
+  for(const r of mapped){
+   const [x,y]=project(r.lon,r.lat);
+   if(x<-25||y<-25||x>canvas.width+25||y>canvas.height+25)continue;
+   const existing=clusters.find(c=>Math.hypot(c.x-x,c.y-y)<20);
+   if(existing){existing.count++;existing.customers+=r.customers;if(r.customers>existing.largest.customers)existing.largest=r;}
+   else clusters.push({x,y,count:1,customers:r.customers,largest:r});
   }
+  for(const c of clusters){
+   const {x,y}=c,size=Math.min(34,Math.max(15,12+Math.sqrt(c.customers)*.43)),rad=size/2;
+   reserveMarker(x,y,size+8);
+   ctx.save();
+   if(c.customers>=100){const phase=(t%2200)/2200;ctx.globalAlpha=.5*(1-phase);ctx.strokeStyle='#ffab76';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,rad+3+phase*9,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;}
+   ctx.fillStyle='#d95d35';ctx.strokeStyle='#ffcf9e';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(x,y,rad,0,Math.PI*2);ctx.fill();ctx.stroke();
+   ctx.fillStyle='#fff7ea';ctx.beginPath();ctx.moveTo(x+1,y-rad*.67);ctx.lineTo(x-rad*.47,y+.5);ctx.lineTo(x-.5,y+.5);ctx.lineTo(x-1,y+rad*.67);ctx.lineTo(x+rad*.47,y-.5);ctx.lineTo(x+.5,y-.5);ctx.closePath();ctx.fill();ctx.restore();
+   if(spotlight||c.customers>=100)city(c.count>1?c.count+' nearby cuts':c.largest.name,fmt(c.customers)+' off',x,y);
+  }
+  return mapped.length;
+ }
+ function map(i,t){
+  const spotlight=focus?.topic==='powercuts';
+  if(i===3&&!spotlight)flowMap(t);
+  else if(i!==2&&!spotlight){
+   // Retain the regional context but keep outage symbols on top.
+   for(const r of get('energy_regions')){const [x,y]=project(r.lon,r.lat),c=carbonColour(r.value);mapMarker('marker-air',x,y,20,c);if(!get('powercuts').some(o=>Number.isFinite(o.lat)&&Number.isFinite(o.lon)&&Math.hypot(...project(o.lon,o.lat).map((v,j)=>v-[x,y][j]))<28))city(r.name,fmt(r.value),x,y);}
+  }
+  return outageMarkers(t,i===2||spotlight);
  }
  function legend(i,focus){
   const key=(title,items,note='')=>'<div class="legend-head">'+esc(title)+'</div><div class="energy-legend-keys">'+items.map(([colour,label])=>'<div><i style="background:'+colour+'"></i><span>'+esc(label)+'</span></div>').join('')+'</div>'+(note?'<div class="legend-note">'+esc(note)+'</div>':'');
-  if(focus?.topic==='powercuts'||i===2)return key('Reported power cuts',[['#ff986b','Customers off supply']],'Approximate locations · partial coverage');
-  if(i===3)return key('International flows',[['#66d1bf','Imports into GB'],['#b69ae8','Exports from GB']],'Schematic arrows · not cable routes');
-  if(i===5)return key('Regional carbon context',[['#69c6a1','≤100'],['#e1c16b','101–200'],['#ec8d78','>200']],'Forecast gCO₂/kWh · demand chart is national');
-  return key('Regional carbon',[['#69c6a1','≤100'],['#e1c16b','101–200'],['#ec8d78','>200']],'Forecast gCO₂/kWh');
+  const outage='<div class="energy-outage-key"><b>ϟ</b><div><strong>Power cuts</strong><small>'+esc(cov()?fmt(get('powercuts').length)+' reports · '+cov()+' / 2 networks':'Data unavailable')+'</small></div></div>';
+  if(focus?.topic==='powercuts'||i===2)return key('Reported power cuts',[],'Approximate locations · partial coverage')+outage;
+  if(i===3)return key('International flows',[['#66d1bf','Imports into GB'],['#b69ae8','Exports from GB']],'Schematic arrows · not cable routes')+outage;
+  return key(i===5?'Regional carbon context':'Regional carbon',[['#69c6a1','≤100'],['#e1c16b','101–200'],['#ec8d78','>200']],i===5?'Forecast gCO₂/kWh · demand chart is national':'Forecast gCO₂/kWh')+outage;
  }
  return {keys,panels,rail,view,map,legend,latest,value,cov,renew};
 })();
