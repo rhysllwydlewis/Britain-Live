@@ -344,6 +344,7 @@ def snapshot():
                 if not source_fresh(measured,SOURCE_MAX_AGE[k],at):status='stale'
             if status=='available' and k=='energy_forecast':
                 if not any(source_fresh(r.get('published'),1440,at) and r.get('time','')>at.isoformat() for r in d['rows'] or []):status='stale'
+            snapshot_history=HISTORY.get(k,[])[:]
             if k=='sewage' and d.get('rows') is not None and 'coverage' in d:
                 # The dataset may still be fetch-fresh while individual monitors age out.
                 # Keep unknown monitors, but never count their old status as active.
@@ -359,6 +360,7 @@ def snapshot():
                         v.update(status='stale' if v.get('status')=='available' else v.get('status','unavailable'),monitors=None,active=None)
                     coverage[name]=v
                 rows=[r for r in rows if r.get('company') in reporting]
+                if reporting!={n for n,v in d['coverage'].items() if v.get('status')=='available'}:snapshot_history=[]
                 d={**d,'rows':rows,'coverage':coverage}
                 if status=='available' and not reporting:status='stale'
             if k=='powercuts':
@@ -374,9 +376,10 @@ def snapshot():
                     else:v.update(status=v.get('status','pending' if status=='pending' else 'unavailable'),customers=None,incidents=None)
                     coverage[name]=v
                 reporting={n for n,v in coverage.items() if v['status']=='available'}
+                if reporting!={n for n,v in d.get('coverage',{}).items() if v.get('status')=='available'}:snapshot_history=[]
                 d={**d,'coverage':coverage,'rows':[r for r in d['rows'] if r.get('company') in reporting] if d.get('rows') is not None else None}
                 if status=='available' and not reporting:status='stale'
-            result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':HISTORY.get(k,[])[:],'count':count(k,d['rows']) if d.get('rows') is not None and (k not in ('powercuts','sewage','weather','weather_grid','air','radar') or status=='available') else None}
+            result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':snapshot_history,'count':count(k,d['rows']) if d.get('rows') is not None and (k not in ('powercuts','sewage','weather','weather_grid','air','radar') or status=='available') else None}
         return {'generatedAt':now(),'feeds':result,'events':[e for e in EVENT if (dt.datetime.now(UTC)-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
 
 def broadcast_snapshot(snap):
