@@ -91,3 +91,9 @@ main{grid-template-columns:585px 770px 565px}.left-rail{padding:13px 9px 13px 16
 /* Explicit coverage gaps; keep primary outage table and incident list above. */
 .energy-coverage-note{display:flex;flex-direction:column;gap:5px;margin-top:13px;padding:10px 12px;border:1px solid #536477;border-radius:7px;background:#142534;color:#c3d3e1}
 .energy-coverage-note b{font-size:14px;color:#e2eaf2}.energy-coverage-note span{font-size:13px;line-height:1.35}.energy-coverage-note small{font-size:12px;color:#e6c39e}
+
+/* Keep the largest confirmed outage and the coverage warning visible on crowded days. */
+.right[data-view=energy][data-energy-panel="2"] .tr{min-height:36px}
+.right[data-view=energy][data-energy-panel="2"] .energy-cut-list .tr[hidden]{display:none!important}
+.right[data-view=energy][data-energy-panel="2"] .energy-coverage-note{gap:3px;padding:8px 10px;margin-top:9px}
+.right[data-view=energy][data-energy-panel="2"] .energy-subtitle{margin-top:12px}
