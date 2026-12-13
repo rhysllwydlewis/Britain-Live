@@ -80,3 +80,74 @@ class EnergyTests(unittest.TestCase):
   raw={'data':{'from':server.now(),'generationmix':[{'fuel':f,'perc':12.5} for f in fuels]}}
   fn=energy.create_feeds(lambda _:raw,server.iso,server.num,server.txt,server.point)['energy_mix'][0]
   with self.assertRaises(ValueError):fn()
+
+ def test_restored_and_zero_updates_do_not_resurrect_cuts(self):
+  import datetime as dt
+  stamp=server.now()
+  old=(dt.datetime.now(server.UTC)-dt.timedelta(minutes=10)).isoformat()
+  active={'fault_id':'a','confirmed_off':120,'status':'Ongoing','outage_start_date':old,'as_at_date':old,'licence_area':'London'}
+  restored={**active,'status':'Complete','date_of_restoration':stamp,'as_at_date':stamp}
+  zero={**active,'confirmed_off':0,'as_at_date':stamp}
+  for newer in (restored,zero):
+   for records in ([active,newer],[newer,active]):
+    def js(url):
+     if '/records' in url:return {'total_count':len(records),'results':records} if 'ukpower' in url else {'total_count':0,'results':[]}
+     return {'metas':{'default':{'data_processed':stamp}}}
+    out=energy.create_feeds(js,server.iso,server.num,server.txt,server.point)['powercuts'][0]()
+    self.assertEqual(out['rows'],[])
+    self.assertEqual(out['coverage']['UK Power Networks']['customers'],0)
+
+ def test_future_outage_not_current_and_unknown_schema_not_zero(self):
+  import datetime as dt
+  stamp=server.now()
+  future=(dt.datetime.now(server.UTC)+dt.timedelta(hours=1)).isoformat()
+  planned={'fault_id':'future','confirmed_off':120,'status':'Ongoing','outage_start_date':future,'as_at_date':stamp}
+  for records,expected in (([planned],'available'),([{'changed_schema':'unexpected'}],'unavailable')):
+   def js(url):
+    if '/records' in url:return {'total_count':len(records),'results':records} if 'ukpower' in url else {'total_count':0,'results':[]}
+    return {'metas':{'default':{'data_processed':stamp}}}
+   out=energy.create_feeds(js,server.iso,server.num,server.txt,server.point)['powercuts'][0]()
+   self.assertEqual(out['rows'],[])
+   self.assertEqual(out['coverage']['UK Power Networks']['status'],expected)
+
+ def test_inconsistent_outage_pagination_fails_provider(self):
+  stamp=server.now()
+  def js(url):
+   if '/records' in url:
+    if 'ukpower' not in url:return {'total_count':0,'results':[]}
+    return {'total_count':1,'results':[{},{}]}
+   return {'metas':{'default':{'data_processed':stamp}}}
+  out=energy.create_feeds(js,server.iso,server.num,server.txt,server.point)['powercuts'][0]()
+  self.assertEqual(out['coverage']['UK Power Networks']['status'],'unavailable')
+  self.assertEqual(out['coverage']['Northern Powergrid']['status'],'available')
+
+ def test_snapshot_expires_one_powercut_provider_without_reusing_rows(self):
+  import datetime as dt
+  from unittest.mock import patch
+  fresh=server.now();old=(dt.datetime.now(server.UTC)-dt.timedelta(minutes=91)).isoformat()
+  def row(name,t,n):return {'id':name,'company':name,'customers':n,'updated':t,'time':t}
+  uk,npg=energy.OPERATORS
+  state={'powercuts':{'rows':[row(uk,old,100),row(npg,fresh,25)],'fetchedAt':fresh,'source':'test',
+   'coverage':{uk:{'status':'available','customers':100,'incidents':1,'updated':old},npg:{'status':'available','customers':25,'incidents':1,'updated':fresh}}}}
+  with patch.object(server,'STATE',state):
+   f=server.snapshot()['feeds']['powercuts']
+   self.assertEqual(f['status'],'available')
+   self.assertEqual(f['coverage'][uk]['status'],'stale')
+   self.assertEqual(f['count'],25);self.assertEqual(len(f['rows']),1)
+   self.assertEqual(len(state['powercuts']['rows']),2)
+   state['powercuts']['error']='network down'
+   f=server.snapshot()['feeds']['powercuts']
+   self.assertEqual(f['status'],'stale');self.assertIsNone(f['count'])
+   self.assertEqual(f['rows'],[])
+
+ def test_snapshot_expires_generation_and_forecast(self):
+  import datetime as dt
+  from unittest.mock import patch
+  now=dt.datetime.now(server.UTC)
+  stamp=now.isoformat();old=(now-dt.timedelta(minutes=31)).isoformat()
+  state={'energy_generation':{'rows':[{'time':old,'mw':50}],'fetchedAt':stamp,'source':'test'},
+         'energy_forecast':{'rows':[{'time':old,'published':stamp,'value':32}],'fetchedAt':stamp,'source':'test'}}
+  with patch.object(server,'STATE',state):
+   f=server.snapshot()['feeds']
+   self.assertEqual(f['energy_generation']['status'],'stale')
+   self.assertEqual(f['energy_forecast']['status'],'stale')
