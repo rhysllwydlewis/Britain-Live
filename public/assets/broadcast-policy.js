@@ -5,7 +5,7 @@ const BroadcastPolicy=(()=>{
  const maxCategories=10;
  if(scenes.length>maxCategories||new Set(scenes).size!==scenes.length)throw Error('Invalid broadcast categories');
  const major=e=>!!e&&(e.topic==='flood'&&e.severity===1||e.topic==='quake'&&Number.isFinite(e.magnitude)&&e.magnitude>=4||e.topic==='powercuts'&&Number.isFinite(e.customers)&&e.customers>=5000);
- const eligible=(topic,r)=>!!r&&Number.isFinite(r.lat)&&Number.isFinite(r.lon)&&(topic==='flood'?[1,2].includes(r.severity):topic==='quake'?Number.isFinite(r.magnitude):topic==='powercuts'?Number.isFinite(r.customers)&&r.customers>=100:topic==='sewage'?r.status===1:false);
+ const eligible=(topic,r)=>!!r&&Number.isFinite(r.lat)&&Number.isFinite(r.lon)&&(topic==='flood'?[1,2].includes(r.severity):topic==='quake'?Number.isFinite(r.magnitude)&&r.magnitude>=1.5:topic==='powercuts'?Number.isFinite(r.customers)&&r.customers>=100:topic==='sewage'?r.status===1:false);
  const ageValid=(e,now)=>{const age=now-Date.parse(e?.detectedAt);return Number.isFinite(age)&&age>=-60000&&age<600000;};
  function rank(e){return major(e)?100:e.topic==='flood'?40:e.topic==='quake'?30:e.topic==='powercuts'?20:10;}
  function compare(a,b){return rank(b)-rank(a)||(a.topic==='powercuts'&&b.topic==='powercuts'?b.customers-a.customers:0)||(a.topic==='quake'&&b.topic==='quake'?b.magnitude-a.magnitude:0)||Date.parse(a.detectedAt)-Date.parse(b.detectedAt)||String(a.eventId).localeCompare(String(b.eventId));}

@@ -120,4 +120,16 @@ class Tests(unittest.TestCase):
   r={'id':'one','severity':2,'lat':52,'lon':-3,'time':server.now()}
   server.store('flood',[r]);server.STATE['flood']['error']='offline'
   server.store('flood',[r,{**r,'id':'two'}]);self.assertFalse(server.EVENT)
+
+ def test_major_escalation_once(self):
+  r={'id':'flood-major-test','time':server.now(),'lat':52.1,'lon':-1.2,'severity':2,'name':'Test flood'}
+  server.store('flood',[r])
+  self.assertFalse(server.EVENT)
+  server.store('flood',[{**r,'severity':1}])
+  self.assertEqual(len(server.EVENT),1)
+  self.assertTrue(server.EVENT[0]['escalated'])
+  server.store('flood',[r])
+  server.store('flood',[{**r,'severity':1}])
+  self.assertEqual(len(server.EVENT),1)
+
 if __name__=='__main__':unittest.main()

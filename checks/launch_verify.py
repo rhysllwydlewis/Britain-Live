@@ -64,7 +64,7 @@ def check():
         report['map']=page.evaluate('darkMap.metadata')
         report['radar_loaded']=False
         report['energy_panels']=[]
-        deadline=time.monotonic()+min(max(args.seconds,15),330)
+        deadline=time.monotonic()+min(max(args.seconds,15),600)
         frame_times=[]
         while time.monotonic()<deadline:
             info=page.evaluate("""()=>({scene,energyPanel,changing,focus:!!focus,connectionDown,radar:!!radarFrameLabel,wind:windTrails.size,cloud:cloudHasData,frame:performance.now(),feed:document.getElementById('feedstatus').textContent,overflow:[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>Math.max(0,e.scrollHeight-e.clientHeight,e.scrollWidth-e.clientWidth)),detailFits:document.querySelector('#detail').getBoundingClientRect().bottom<=document.querySelector('#source').getBoundingClientRect().top+2})""")

@@ -335,18 +335,33 @@ def is_recent_event(k,r):
     except (ValueError,TypeError):return False
     return -60<=age<=({'quake':86400,'flood':21600,'sewage':7200,'powercuts':7200}.get(k,3600))
 
+def major_report(k,r):
+    return (k=='flood' and r.get('severity')==1
+            or k=='quake' and (r.get('magnitude') or 0)>=4
+            or k=='powercuts' and (r.get('customers') or 0)>=5000)
+
 def store(k,rows):
     coverage=rows.get('coverage') if isinstance(rows,dict) else None
     if isinstance(rows,dict): rows=rows['rows']
     with LOCK:
-        previous=STATE.get(k,{}); old=SEEN.get(k); candidates=event_candidates(k,rows); ids={str(r['id'])+':'+str(r.get('time')) for r in candidates}
+        previous=STATE.get(k,{}); old=SEEN.get(k); candidates=event_candidates(k,rows)
+        token_for=lambda r:str(r['id'])+':'+str(r.get('time'))
+        ids={token_for(r) for r in candidates}
+        # A major classification is announced at most once per incident lifetime.
+        # Baseline major incidents are recorded without replaying them at startup.
+        majors={token_for(r)+':major' for r in candidates if major_report(k,r)}
         if old is not None and not previous.get('error') and timestamp_current(previous.get('fetchedAt'),FEEDS[k][2]):
+            before={token_for(r):r for r in event_candidates(k,previous.get('rows') or [])}
             for r in candidates:
-                token=str(r['id'])+':'+str(r.get('time'))
-                if token not in old and 'lat' in r and 'lon' in r and is_recent_event(k,r) and (not coverage or previous.get('coverage',{}).get(r.get('company'),{}).get('status')=='available') and (k!='powercuts' or (not previous.get('error') and source_fresh(previous.get('fetchedAt'),FEEDS[k][2]/60) and source_fresh(previous.get('coverage',{}).get(r.get('company'),{}).get('updated'),OUTAGE_MAX_AGE))):
-                    EVENT.append(dict(r,topic=k,eventId=k+':'+token,detectedAt=now()))
-        SEEN[k]=ids | (old or set())
-        if len(SEEN[k])>15000:SEEN[k]=ids | {e['eventId'].split(':',1)[1] for e in EVENT if e.get('topic')==k}
+                token=token_for(r)
+                escalation=token in before and not major_report(k,before[token]) and major_report(k,r) and token+':major' not in old
+                fresh_new=token not in old and is_recent_event(k,r)
+                baseline_ok=(not coverage or previous.get('coverage',{}).get(r.get('company'),{}).get('status')=='available') and (k!='powercuts' or source_fresh(previous.get('coverage',{}).get(r.get('company'),{}).get('updated'),OUTAGE_MAX_AGE))
+                if (fresh_new or escalation) and baseline_ok and r.get('time') and 'lat' in r and 'lon' in r:
+                    event_token=token+':major' if escalation else token
+                    EVENT.append(dict(r,topic=k,eventId=k+':'+event_token,detectedAt=now(),escalated=escalation))
+        SEEN[k]=ids | majors | (old or set())
+        if len(SEEN[k])>15000:SEEN[k]=ids | majors | {e['eventId'].split(':',1)[1] for e in EVENT if e.get('topic')==k}
         del EVENT[:-50]
         STATE[k]={'rows':rows,'fetchedAt':now(),'error':None,'source':FEEDS[k][3],**({'coverage':coverage} if coverage is not None else {})}
         if coverage is not None and {n for n,v in coverage.items() if v['status']=='available'} != {n for n,v in previous.get('coverage',{}).items() if v['status']=='available'}: HISTORY[k]=[]
