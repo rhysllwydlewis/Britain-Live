@@ -1,7 +1,7 @@
 """Private operator controls and bounded SQLite telemetry (stdlib only)."""
 import os, time, sqlite3, threading, hmac, math
 from pathlib import Path
-SCENES=('overview','weather','flood','quake','air','sewage','energy')
+SCENES=('overview','weather','flood','quake','air','sewage','energy','outlook','coastal','traffic')
 LOCK=threading.RLock()
 START=time.time()
 POLL={}

@@ -82,7 +82,7 @@ def model(airmode=False,grid=False):
     url=('https://air-quality-api.open-meteo.com/v1/air-quality' if airmode else 'https://api.open-meteo.com/v1/forecast')
     params={'latitude':','.join(str(x[1]) for x in sites),'longitude':','.join(str(x[2]) for x in sites),'current':fields,'timezone':'GMT'}
     if not airmode:params['wind_speed_unit']='mph'
-    if not airmode and not grid:params.update(hourly='temperature_2m,precipitation,weather_code,is_day',forecast_days=2)
+    if not airmode and not grid:params.update(hourly='temperature_2m,precipitation,weather_code,is_day',forecast_days=3,daily='temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code')
     data=js(url+'?'+u.urlencode(params)); out=[]; at=dt.datetime.now(UTC)
     if not isinstance(data,list) or len(data)!=len(sites):raise ValueError('Unexpected model response')
     for (name,lat,lon),r in zip(sites,data):
@@ -103,6 +103,18 @@ def model(airmode=False,grid=False):
                 day=hv('is_day');rain=hv('precipitation')
                 forecast[t]=dict(time=t,temp=hv('temperature_2m'),rain=rain if rain is not None and rain>=0 else None,code=hv('weather_code'),isDay=day if day in (0,1) else None)
             p['forecast']=sorted(forecast.values(),key=lambda x:x['time'])[:6]
+            daily=r.get('daily') or {};p['daily']=[]
+            for i,day in enumerate(daily.get('time') or []):
+                try: date=dt.date.fromisoformat(day)
+                except (ValueError,TypeError):continue
+                if not at.date()<=date<=at.date()+dt.timedelta(days=3):continue
+                def dv(key,minimum=None):
+                    values=daily.get(key) or []
+                    return bounded_num(values[i],minimum) if isinstance(values,list) and i<len(values) else None
+                lo=dv('temperature_2m_min');hi=dv('temperature_2m_max')
+                if lo is not None and hi is not None and lo>hi:lo=hi=None
+                p['daily'].append({'date':day,'min':lo,'max':hi,'rain':dv('precipitation_sum',0),'wind':dv('wind_speed_10m_max',0),'code':dv('weather_code')})
+            p['daily']=sorted({v['date']:v for v in p['daily']}.values(),key=lambda v:v['date'])
         if any(p.get(k) is not None for k in (('index','pm25','pm10','no2','ozone') if airmode else ('rain','wind','cloud') if grid else ('temp','rain','wind'))): out.append(p)
     if not out:raise ValueError('No model values')
     return out

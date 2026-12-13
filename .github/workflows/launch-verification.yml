@@ -38,7 +38,7 @@ jobs:
       - name: Verify natural live rotation with actual data
         run: |
           set -o pipefail
-          python checks/launch_verify.py --seconds 270 2>&1 | tee evidence/launch.txt
+          python checks/launch_verify.py --seconds 370 2>&1 | tee evidence/launch.txt
       - name: Preserve production logs
         if: always()
         run: |

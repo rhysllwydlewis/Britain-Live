@@ -1,0 +1,27 @@
+import datetime as dt, os, unittest, unittest.mock as mock, tempfile, operations, extensions, server
+class OperationsTests(unittest.TestCase):
+ def test_token_and_control(self):
+  with mock.patch.dict(os.environ,{'OPS_TOKEN':'x'*40}):
+   self.assertFalse(operations.authorized('Bearer wrong'));self.assertTrue(operations.authorized('Bearer '+'x'*40))
+   with self.assertRaises(ValueError):operations.set_control({'scene':'unknown','seconds':30})
+   with self.assertRaises(ValueError):operations.set_control({'scene':'weather','seconds':301})
+   self.assertEqual(operations.set_control({'scene':'weather','seconds':30})['scene'],'weather')
+   self.assertIsNone(operations.set_control({'scene':None})['scene'])
+ def test_expiry(self):
+  operations.set_control({'scene':'energy','seconds':15})
+  with mock.patch.object(operations.time,'time',return_value=operations.CONTROL['until']+1):self.assertIsNone(operations.control()['scene'])
+  operations.set_control({'scene':None})
+ def test_coast(self):
+  raw={'items':[{'stationReference':'a','label':'Gauge','lat':51.5,'long':-3.0,'measures':{'unitName':'mAOD','latestReading':{'dateTime':server.now(),'value':-1.5}}}]}
+  fn=extensions.create_feeds(lambda u:raw,lambda u:b'',server.rss,server.iso,server.num,server.txt,server.point)['coastal'][0]
+  self.assertEqual(fn()[0]['value'],-1.5)
+  raw['items'][0]['measures']['unitName']='m'
+  with self.assertRaises(ValueError):fn()
+ def test_traffic(self):
+  raw=b'<rss><channel><item><title>Road closure</title><guid>one</guid><description>Test notice</description></item></channel></rss>'
+  fn=extensions.create_feeds(lambda u:{},lambda u:raw,server.rss,server.iso,server.num,server.txt,server.point)['traffic'][0]
+  row=fn()[0];self.assertEqual(row['name'],'Road closure');self.assertNotIn('lat',row)
+ def test_telemetry(self):
+  with tempfile.TemporaryDirectory() as d,mock.patch.dict(os.environ,{'DATA_DIR':d,'NO_POLL':'0','DISABLE_CACHE':'0'}):
+   operations.started('test');operations.finished('test',True,35,1,2)
+   self.assertEqual(operations.report({'feeds':{'test':{'status':'available'}}})['last24h']['test']['successful'],1)

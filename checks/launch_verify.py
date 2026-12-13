@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 parser=argparse.ArgumentParser()
 parser.add_argument('--url',default='http://127.0.0.1:8080')
 parser.add_argument('--out',default='evidence/live')
-parser.add_argument('--seconds',type=int,default=270)
+parser.add_argument('--seconds',type=int,default=370)
 args=parser.parse_args()
 origin=args.url.rstrip('/')
 out=Path(args.out);out.mkdir(parents=True,exist_ok=True)
@@ -82,7 +82,7 @@ def check():
                 page.screenshot(path=str(out/('energy-'+str(info['energyPanel'])+'.png')))
                 print('Captured natural energy panel:',info['energyPanel'],flush=True)
             frame_times.append(info['frame'])
-            if len(report['scenes'])==7 and args.seconds<250:break
+            if len(report['scenes'])==10 and args.seconds<340:break
             page.wait_for_timeout(800)
         # Measure the actual browser animation cadence; no artificial time acceleration.
         fps=page.evaluate("""()=>new Promise(resolve=>{let t=[],start=performance.now();function f(n){t.push(n);if(n-start<3000)requestAnimationFrame(f);else resolve({frames:t.length,elapsed:n-start})}requestAnimationFrame(f)})""")
@@ -92,7 +92,7 @@ def check():
         assert not report['errors'],report['errors']
         assert report['sample_fps']>=25,report['sample_fps']
         if args.seconds>=265:
-            assert len(report['scenes'])==7,report['scenes']
+            assert len(report['scenes'])==10,report['scenes']
             assert len(report['energy_panels'])==6,report['energy_panels']
         if ready['feeds'].get('radar')=='available':assert report['radar_loaded'],'No observed radar frame rendered'
     print(json.dumps(report,indent=2),flush=True)

@@ -6,6 +6,9 @@ on:
       - 'public/**'
       - 'server.py'
       - 'energy.py'
+      - 'operations.py'
+      - 'extensions.py'
+      - 'test_operations.py'
       - 'test_energy.py'
       - 'test_server.py'
       - 'checks/**'
@@ -40,8 +43,10 @@ jobs:
           mkdir -p evidence
           git rev-parse HEAD | tee evidence/commit.txt
           git ls-tree -r HEAD public checks server.py energy.py test_server.py test_energy.py Dockerfile railway.json > evidence/source-hashes.txt
-          python -m unittest -v test_server test_energy 2>&1 | tee evidence/backend.txt
+          python -m unittest -v test_server test_energy test_operations 2>&1 | tee evidence/backend.txt
           node --check public/app.js
+          node --check public/assets/extras.js
+          node --check public/assets/ops.js
           node --check public/assets/energy.js
           node --check public/assets/energy-network-areas.js
           node --check public/assets/atmosphere.js

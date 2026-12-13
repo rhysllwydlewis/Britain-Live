@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 p=argparse.ArgumentParser()
 p.add_argument('--url',required=True)
 p.add_argument('--out',default='evidence/motion')
-p.add_argument('--seconds',type=int,default=270)
+p.add_argument('--seconds',type=int,default=370)
 p.add_argument('--revision',default=None)
 args=p.parse_args()
 out=Path(args.out);out.mkdir(parents=True,exist_ok=True)
@@ -99,7 +99,7 @@ try:
     report['final_status']=page.locator('#feedstatus').inner_text()
     browser.close()
     if args.revision:assert deployed_revision()==args.revision,'Deployment changed during motion audit'
-    assert len(report['audit']['scenes'])>=7,report['audit']['scenes']
+    assert len(report['audit']['scenes'])>=10,report['audit']['scenes']
     assert len(report['audit']['energyPanels'])==6,report['audit']['energyPanels']
     assert report['audit']['zoomFrames']>0
     assert not report['browser_errors'],report['browser_errors']
