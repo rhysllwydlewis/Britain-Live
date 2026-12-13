@@ -203,7 +203,9 @@ def count(k,rows):
     return len(rows)
 
 def history_value(k,rows):
-    if k.startswith('energy_'):return rows[-1].get('value') if rows else None
+    if k.startswith('energy_'):
+        # Only meaningful scalar observations belong in history; not arbitrary fuel/region rows or future forecasts.
+        return rows[-1].get('value') if rows and k in ('energy_demand','energy_frequency','energy_price','energy_carbon') else None
     key={'weather':'wind','air':'index'}.get(k)
     if key:
         vals=[r[key] for r in rows if isinstance(r.get(key),(float,int))];return sum(vals)/len(vals) if vals else None
@@ -291,6 +293,9 @@ def snapshot():
         for k,(_,_,ttl,source) in FEEDS.items():
             d=STATE.get(k,{'rows':None,'fetchedAt':None,'error':None,'source':source}); stamp=d.get('fetchedAt'); age=(dt.datetime.now(UTC)-dt.datetime.fromisoformat(stamp)).total_seconds() if stamp else None
             status='pending' if not stamp and not d.get('error') else 'unavailable' if not stamp else 'stale' if d.get('error') or age>ttl else 'available'
+            if status=='available' and k=='energy_frequency':
+                measured=max((r['time'] for r in d['rows'] or [] if r.get('time')),default=None)
+                if not measured or (dt.datetime.now(UTC)-dt.datetime.fromisoformat(measured)).total_seconds()>600:status='stale'
             result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':HISTORY.get(k,[])[:],'count':count(k,d['rows']) if d.get('rows') is not None else None}
         return {'generatedAt':now(),'feeds':result,'events':[e for e in EVENT if (dt.datetime.now(UTC)-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
 
