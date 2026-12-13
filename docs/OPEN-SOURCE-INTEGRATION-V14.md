@@ -13,3 +13,5 @@
 
 ## Verification
 Six deterministic logic checks executed for day/night icon selection, scalar interpolation and bounds, missing corner handling, stale radar rejection, cache rollover and chronological radar playback. All twelve SVGs checked for SVG roots and absence of external active references. Updated Python fixtures and browser tests are committed; run `python -m unittest -q test_server`, `node checks/atmosphere_test.js`, `node --check public/app.js` and `python checks/browser_smoke.py output/` on a full checkout. Full Chromium rendering, upstream network responses, animation smoothness in OBS and visual acceptance are not yet verified in this pass.
+
+Backend follow-up: all 17 Python unit tests executed successfully on a local copy of `server.py` and `test_server.py`; both Git blob hashes matched the committed V1.4 files exactly (`7dc165ff502e2d24b1e19711e296eaddca72ce0e`, `eb9d6e11685eaf185b74c0766234c52ce15ba577`). The complete browser suite and live feeds were not executed in this pass.
