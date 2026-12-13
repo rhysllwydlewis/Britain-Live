@@ -68,6 +68,14 @@ class Tests(unittest.TestCase):
   new={**r,'id':'b','company':'Wessex Water'};c={**c,'Wessex Water':{'status':'available'}}
   server.store('sewage',{'rows':[r,new],'coverage':c})
   self.assertEqual(len(server.HISTORY['sewage']),1);self.assertFalse(server.EVENT)
+ def test_compact_broadcast_preserves_totals_and_source(self):
+  rows=[{'id':'a','status':1,'time':server.now()},{'id':'b','status':0},{'id':'c','status':-1},{'id':'d','status':None}]
+  raw={'feeds':{'sewage':{'rows':rows}},'events':[]}
+  compact=server.broadcast_snapshot(raw)
+  self.assertEqual(compact['feeds']['sewage']['monitorTotals'],{'monitors':4,'active':1,'stopped':1,'unknown':2})
+  self.assertEqual(compact['feeds']['sewage']['rows'],[rows[0]])
+  self.assertEqual(len(raw['feeds']['sewage']['rows']),4)
+  self.assertEqual(server.broadcast_snapshot({'feeds':{'sewage':{'rows':None}}})['feeds']['sewage']['rows'],None)
  def test_restore_history_without_current_data(self):
   import json
   with tempfile.TemporaryDirectory() as d, mock.patch.object(server,'CACHE_PATH',Path(d)/'history.json'):

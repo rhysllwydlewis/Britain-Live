@@ -278,17 +278,32 @@ def snapshot():
             result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':HISTORY.get(k,[])[:],'count':count(k,d['rows']) if d.get('rows') is not None else None}
         return {'generatedAt':now(),'feeds':result,'events':[e for e in EVENT if (dt.datetime.now(UTC)-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
 
+def broadcast_snapshot(snap):
+    # OBS needs active coordinates and exact totals, not thousands of inactive site records.
+    # The full /api/live response is preserved for diagnostics.
+    feeds=dict(snap['feeds'])
+    if 'sewage' in feeds:
+        f=dict(feeds['sewage']); rows=f.get('rows')
+        if rows is not None:
+            active_rows=[r for r in rows if r.get('status')==1]
+            stopped=sum(r.get('status')==0 for r in rows)
+            f['monitorTotals']={'monitors':len(rows),'active':len(active_rows),'stopped':stopped,'unknown':len(rows)-len(active_rows)-stopped}
+            f['latestReportAt']=max((r['time'] for r in rows if r.get('time')),default=None)
+            f['rows']=active_rows
+        feeds['sewage']=f
+    return {**snap,'feeds':feeds}
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self,*args,**kwargs):super().__init__(*args,directory=str(ROOT/'public'),**kwargs)
     def do_GET(self):
         p=u.urlsplit(self.path).path
-        if p in ('/api/live','/health','/ready'):
+        if p in ('/api/live','/api/broadcast','/health','/ready'):
             snap=snapshot()
             statuses={k:v['status'] for k,v in snap['feeds'].items()}
             core=('weather','weather_grid','flood','quake','air','sewage')
             ready=all(statuses.get(k)=='available' for k in core)
             partial=[k for k,v in snap['feeds'].get('sewage',{}).get('coverage',{}).items() if v.get('status')!='available']
-            data=snap if p=='/api/live' else {'ok':True if p=='/health' else ready,'ready':ready,'feeds':statuses,'partialOverflowProviders':partial}
+            data=snap if p=='/api/live' else broadcast_snapshot(snap) if p=='/api/broadcast' else {'ok':True if p=='/health' else ready,'ready':ready,'feeds':statuses,'partialOverflowProviders':partial}
             b=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
             def accepts_gzip():
                 for token in self.headers.get('Accept-Encoding','').split(','):

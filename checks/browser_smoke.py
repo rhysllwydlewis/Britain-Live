@@ -27,7 +27,7 @@ server.snapshot=lambda: data
 httpd=server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler)
 threading.Thread(target=httpd.serve_forever,daemon=True).start()
 origin='http://127.0.0.1:'+str(httpd.server_address[1])
-for path,kind in [('/broadcast','text/html'),('/health','application/json'),('/ready','application/json'),('/api/live','application/json'),('/assets/atmosphere.js','javascript'),('/assets/uk-boundaries-2022.json','application/json'),('/assets/meteocons/rain.svg','image/svg+xml')]:
+for path,kind in [('/broadcast','text/html'),('/health','application/json'),('/ready','application/json'),('/api/live','application/json'),('/api/broadcast','application/json'),('/assets/atmosphere.js','javascript'),('/assets/uk-boundaries-2022.json','application/json'),('/assets/meteocons/rain.svg','image/svg+xml')]:
  if path.endswith('uk-boundaries-2022.json') and os.environ.get('BOUNDARY_FIXTURE'):continue
  with urllib.request.urlopen(origin+path,timeout=10) as response:
   assert response.status==200 and kind in response.headers.get('Content-Type',''), (path,response.headers)
@@ -36,7 +36,12 @@ with urllib.request.urlopen(urllib.request.Request(origin+'/api/live',headers={'
  import gzip
  assert response.headers.get('Content-Encoding')=='gzip'
  assert json.loads(gzip.decompress(response.read()))['feeds']['weather']['status']=='available'
-print('Production HTTP routes, MIME types, gzip and local assets passed',flush=True)
+with urllib.request.urlopen(origin+'/api/broadcast',timeout=10) as response:
+ compact=json.loads(response.read())['feeds']['sewage']
+ assert compact['monitorTotals']['monitors']==len(rows['sewage'])
+ assert len(compact['rows'])==compact['monitorTotals']['active']
+ assert compact['monitorTotals']['active']+compact['monitorTotals']['stopped']+compact['monitorTotals']['unknown']==len(rows['sewage'])
+print('Production HTTP routes, MIME types, gzip, compact totals and local assets passed',flush=True)
 with sync_playwright() as p:
  executable=os.environ.get('CHROMIUM_PATH')
  if not executable and Path('/usr/lib/chromium/chromium').exists():executable='/usr/lib/chromium/chromium'
@@ -93,13 +98,13 @@ with sync_playwright() as p:
  recovery.evaluate("data.feeds.sewage.status='stale';render()")
  assert recovery.evaluate("[...document.querySelectorAll('.provider-row b')].every(e=>e.textContent==='—')")
  print('Startup provider breakdown and stale provider values passed',flush=True)
- recovery.route('**/api/live',lambda route:route.fulfill(status=503,body='Temporary failure'))
+ recovery.route('**/api/broadcast',lambda route:route.fulfill(status=503,body='Temporary failure'))
  recovery.evaluate('poll()')
  recovery.wait_for_function('connectionDown && !active("weather")')
  assert 'Connection lost' in recovery.locator('#feedstatus').inner_text()
  recovery.evaluate('render()')
  assert 'connection interrupted' in recovery.locator('#ticker').inner_text()
- recovery.unroute('**/api/live')
+ recovery.unroute('**/api/broadcast')
  recovery.evaluate('poll()')
  recovery.wait_for_function('!connectionDown && active("weather")')
  assert not errors2,errors2

@@ -28,6 +28,15 @@ def check():
     packed,compressed,used=get('/api/live','gzip')
     assert used and compressed<raw, (raw,compressed,used)
     assert set(live['feeds'])==set(packed['feeds'])
+    compact,wire,wire_compressed=get('/api/broadcast','gzip')
+    totals=compact['feeds']['sewage']['monitorTotals']
+    assert totals['monitors']==len(live['feeds']['sewage']['rows'])
+    assert totals['active']==len(compact['feeds']['sewage']['rows'])
+    assert totals['active']+totals['stopped']+totals['unknown']==totals['monitors']
+    assert wire_compressed and wire<compressed,(wire,compressed)
+    report['broadcast_bytes_compressed']=wire
+    report['monitor_totals']=totals
+    print('Compact OBS payload:',wire,'bytes, exact full-data totals:',totals,flush=True)
     report.update(readiness=ready,bytes_uncompressed=raw,bytes_compressed=compressed,feed_counts={k:len(v.get('rows') or []) for k,v in live['feeds'].items()})
     print('Live feed readiness:',ready,flush=True)
     print('Payload bytes:',raw,'->',compressed,flush=True)
