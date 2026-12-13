@@ -16,13 +16,15 @@ def get(path,encoding='identity'):
         b=r.read();n=len(b);compressed=r.headers.get('Content-Encoding')=='gzip'
         return json.loads(gzip.decompress(b) if compressed else b),n,compressed
 def check():
-    deadline=time.monotonic()+90
+    deadline=time.monotonic()+150
+    energy_keys=('energy_demand','energy_generation','energy_frequency','energy_forecast','energy_price','energy_notices','energy_carbon','energy_mix','energy_regions','powercuts')
     while True:
         try:
             ready,_,_=get('/ready')
-            if ready.get('ready'):break
+            report['latest_readiness']=ready
+            if ready.get('ready') and all(ready.get('feeds',{}).get(k)=='available' for k in energy_keys) and not ready.get('partialPowercutProviders'):break
         except (OSError,ValueError):pass
-        if time.monotonic()>deadline:raise RuntimeError('Core feeds did not become ready')
+        if time.monotonic()>deadline:raise RuntimeError('Core and Energy & Power feeds did not all become ready: '+json.dumps(report.get('latest_readiness',{})))
         time.sleep(2)
     live,raw,_=get('/api/live')
     packed,compressed,used=get('/api/live','gzip')
@@ -34,6 +36,13 @@ def check():
     assert totals['active']==len(compact['feeds']['sewage']['rows'])
     assert totals['active']+totals['stopped']+totals['unknown']==totals['monitors']
     assert wire_compressed and wire<compressed,(wire,compressed)
+    for key in energy_keys:
+        assert key in compact['feeds'],('Energy feed omitted from broadcast payload',key)
+        assert compact['feeds'][key]['status']=='available',('Energy feed not ready',key)
+        assert compact['feeds'][key]['rows']==live['feeds'][key]['rows'] or compact['feeds'][key]['fetchedAt']!=live['feeds'][key]['fetchedAt'],('Energy payload changed unexpectedly',key)
+    report['energy_feed_status']={key:compact['feeds'][key]['status'] for key in energy_keys}
+    report['powercut_coverage']=compact['feeds']['powercuts'].get('coverage',{})
+    assert report['powercut_coverage'] and all(v['status']=='available' for v in report['powercut_coverage'].values()),report['powercut_coverage']
     report['broadcast_bytes_compressed']=wire
     report['monitor_totals']=totals
     print('Compact OBS payload:',wire,'bytes, exact full-data totals:',totals,flush=True)
