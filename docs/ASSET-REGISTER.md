@@ -10,9 +10,12 @@ Primary design: [`clean-dashboard-original.png`](../renders/clean-dashboard-orig
 | Green panel title band | `public/assets/panel-header-air.svg` | Same vector geometry with green/blue treatment for air quality. |
 | Panel body | `public/assets/panel-shell.svg` | Restrained navy vector shading; independent of data and text. |
 | Topic icons | `public/assets/broadcast-icons.svg` | Eight bespoke outline symbols: weather, flooding, seismic, air, overflow, info, wind, water. |
-| Forecast icons | same SVG sprite | Seven distinct shaded symbols: sun, partly cloudy, cloud, rain, snow, fog, storm; selected using real WMO codes. |
+| Forecast icons | same SVG sprite | Ten distinct shaded symbols: sun, partly cloudy, cloud, drizzle, rain, freezing precipitation, snow, fog, storm and unknown; selected using explicit WMO code groups. Unknown codes never imply cloudy conditions. |
 | Master layout, typography, separators, legend and ticker | `public/assets/broadcast.css` | 1920×1080, 96px header, 48px ticker, three columns 585/770/565px. No website navigation. |
-| Flood severity symbols | CSS triangle geometry and severity class | Shape and colour consistent; text and number always present. |
+| Flood severity symbols | `bl-warning` in the SVG sprite | Shared warning artwork, red/amber/yellow variants; the same symbol is used in map, panel and legend. |
+| Map symbols | `bl-marker-quake`, `bl-marker-overflow`, `bl-marker-air`, `bl-marker-city` | Contrast-stroked scalable shapes, cached at 2× on the live canvas; colours and shapes match the map legend. |
+| Source information | `bl-info` | Used in the source-card heading. |
+| Asset catalogue and checks | `checks/asset_audit.py` | Renders every actual symbol and the three panel SVGs in Chromium; checks IDs, glyph bounds, asset references and sprite synchronisation. |
 | Existing geographical fallback | `public/terrain.jpg`, `public/map.json` | Real satellite-derived data and vector coastline. Attribution retained. Not a generated map. |
 
 All SVGs are original vector reconstructions. The icon sprite is inlined once in `public/index.html` to prevent duplicated gradient IDs and external asset load races; the separate SVG is its editable master. If the sprite changes, update the inline copy using `checks/sync_assets.py`.
@@ -32,4 +35,4 @@ All SVGs are original vector reconstructions. The icon sprite is inlined once in
 
 ## Acceptance evidence and remaining blockers
 
-The new vector graphics are actually consumed by the application, not a separate mock-up. Use the local fixture browser smoke test to capture every scene and compare screenshots against the original reference. Fixture data is labelled. The map still relies on real external imagery and observed radar for its best appearance; fixture tests deliberately simulate the external tiles. Live upstream availability, coverage, permission for public rebroadcast and sustained performance on Railway remain deployment acceptance checks. Do not declare visual parity merely from a passing fixture test.
+V1.1 includes 23 unique symbols and three independent panel SVGs, plus the existing CSS design system and geographical fallback assets. See [V1.1 asset audit](ASSET-AUDIT-V11.md). The new vector graphics are actually consumed by the application, not a separate mock-up. Use the local fixture browser smoke test to capture every scene and compare screenshots against the original reference. Fixture data is labelled. The map still relies on real external imagery and observed radar for its best appearance; fixture tests deliberately simulate the external tiles. Live upstream availability, coverage, permission for public rebroadcast and sustained performance on Railway remain deployment acceptance checks. Do not declare visual parity merely from a passing fixture test.

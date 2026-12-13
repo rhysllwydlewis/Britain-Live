@@ -1,17 +1,21 @@
-# Britain Live — V1.0 asset-led broadcast build
+# Britain Live — V1.1 asset-led broadcast build
 
 Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime dependency installation; optional external radar tiles are enabled by default. Bundled static NASA Blue Marble imagery with shaded-relief detail. Python 3.12+ standard library; browser Canvas and CSS. Not an official emergency alert service.
 
 ## Mandatory visual acceptance standard
 
-**The working broadcast must match or exceed the original design renders before it is considered finished.** V1.0 remains unsigned-off pending visual and live-feed acceptance. All contributors and coding agents must read [the visual acceptance specification](docs/VISUAL-ACCEPTANCE.md) before making changes. Verify against actual 1080p browser screenshots and continuous animation, not generated mock-ups or backend tests alone.
+**The working broadcast must match or exceed the original design renders before it is considered finished.** V1.1 remains unsigned-off pending visual and live-feed acceptance. All contributors and coding agents must read [the visual acceptance specification](docs/VISUAL-ACCEPTANCE.md) before making changes. Verify against actual 1080p browser screenshots and continuous animation, not generated mock-ups or backend tests alone.
 
 
 [View all original reference renders](renders/) · [Primary visual benchmark](renders/clean-dashboard-original.png)
 
 ![Original design benchmark — illustrative data](renders/clean-dashboard-original.png)
 
-## Latest development pass — V1.0
+## Latest development pass — V1.1
+
+The fixed asset library now contains 23 original scalable SVG symbols, three panel SVGs, and the broadcast design stylesheet. Map markers, warning counts and legends share the same visual symbols. See the [asset register](docs/ASSET-REGISTER.md), [V1.1 asset audit](docs/ASSET-AUDIT-V11.md), and reproducible asset catalogue generator (`python checks/asset_audit.py asset-catalogue.png`). All 23 glyphs and their references passed Chromium geometry checks; all 17 backend tests and six broadcast scene checks passed. The live map imagery and upstream coverage remain unverified on Railway, so visual parity is not yet signed off.
+
+## Previous development pass — V1.0
 
 Reusable original SVG artwork, shared forecast symbols and render-aligned layout are now in `public/assets/`. See the [asset register](docs/ASSET-REGISTER.md) and [V1 gap analysis](docs/GAP-ANALYSIS-V1.md). Radar now supports the current RainViewer opaque frame IDs; satellite imagery can render loaded tiles over bundled terrain. All 17 backend fixture tests and six 1080p browser scenes passed locally, including simulated radar and satellite loading. Live upstream connectivity, coverage, imagery quality and continuous broadcast testing remain outstanding. The primary original reference remains the visual acceptance gate.
 
