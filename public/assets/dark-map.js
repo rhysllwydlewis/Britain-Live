@@ -49,5 +49,5 @@ const darkMap = (() => {
   }
   function draw(ctx,canvas,cam,geo,merc){cacheCoast(geo);const w=canvas.width,h=canvas.height;ctx.save();let sea=ctx.createRadialGradient(w*.48,h*.53,0,w*.48,h*.53,Math.max(w,h)*.73);sea.addColorStop(0,colours.seaLight);sea.addColorStop(1,colours.sea);ctx.fillStyle=sea;ctx.fillRect(0,0,w,h);let k=49*cam.z;ctx.translate(w/2-cam.lon*k,h/2+merc(cam.lat)*k);ctx.scale(k,k);paintWorld(ctx,k);ctx.restore();credit();}
   function inset(ctx,x,y,w,h,merc){const top=merc(61),bottom=merc(49),k=h/(top-bottom),lon=-3.5;ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.fillStyle=colours.sea;ctx.fillRect(x,y,w,h);ctx.translate(x+w/2-lon*k,y+top*k);ctx.scale(k,k);paintWorld(ctx,k,false);ctx.restore();return {k,top,lon};}
-  return {load,draw,inset,decodeTopology,get status(){return status;},get metadata(){return metadata;}};
+  return {load,draw,inset,decodeTopology,prepareCoast:cacheCoast,get status(){return status;},get metadata(){return metadata;}};
 })();
