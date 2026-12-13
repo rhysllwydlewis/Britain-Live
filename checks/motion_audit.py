@@ -2,7 +2,7 @@
 Geometry is sampled on every rendered animation frame; screenshots are sampled
 at 1.5-second intervals. No feed, animation-clock or scene-order overrides.
 """
-import argparse, json, math, os, time
+import argparse, json, math, os, time, urllib.request
 from pathlib import Path
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
@@ -10,19 +10,36 @@ from playwright.sync_api import sync_playwright
 p=argparse.ArgumentParser()
 p.add_argument('--url',required=True)
 p.add_argument('--out',default='evidence/motion')
-p.add_argument('--seconds',type=int,default=195)
+p.add_argument('--seconds',type=int,default=270)
+p.add_argument('--revision',default=None)
 args=p.parse_args()
 out=Path(args.out);out.mkdir(parents=True,exist_ok=True)
 frames=out/'frames';frames.mkdir(exist_ok=True)
 report={'url':args.url,'mode':'deployed real-data broadcast; natural rotation','captures':[],'browser_errors':[],'failed_assets':[]}
+def deployed_revision():
+    with urllib.request.urlopen(args.url.rstrip('/')+'/health',timeout=10) as response:
+        return json.load(response).get('revision')
+
+def await_revision():
+    if not args.revision:return
+    deadline=time.monotonic()+150
+    actual=None
+    while time.monotonic()<deadline:
+        try:actual=deployed_revision()
+        except (OSError,ValueError):pass
+        if actual==args.revision:return
+        time.sleep(3)
+    raise RuntimeError(f'Expected deployment {args.revision}, observed {actual}')
+
 monitor="""() => {
- const audit={frames:0,violations:{},scenes:{},maxGapMs:0,last:0,transitions:0,previous:'',zoomFrames:0,radarFrames:0,minOpacity:1};
+ const audit={frames:0,violations:{},scenes:{},energyPanels:{},maxGapMs:0,last:0,transitions:0,previous:'',zoomFrames:0,radarFrames:0,minOpacity:1};
  const rect=e=>e.getBoundingClientRect(), outside=(r,b,t=2)=>r.left<b.left-t||r.top<b.top-t||r.right>b.right+t||r.bottom>b.bottom+t;
  const intersect=(a,b)=>a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1;
  function flag(key,t,details){const x=audit.violations[key]||(audit.violations[key]={count:0,first:{time:t,scene,phase:weatherPhase,zoom:cam.z,details}});x.count++;}
  function step(t){
   audit.frames++;if(audit.last)audit.maxGapMs=Math.max(audit.maxGapMs,t-audit.last);audit.last=t;
   const key=scene+(focus?':incident':'');audit.scenes[key]=(audit.scenes[key]||0)+1;
+  if(scene==='energy'&&!focus&&!changing)audit.energyPanels[energyPanel]=(audit.energyPanels[energyPanel]||0)+1;
   if(key!==audit.previous){audit.transitions++;audit.previous=key;}
   if(cam.z>1.25)audit.zoomFrames++;
   if(radarFrameLabel)audit.radarFrames++;
@@ -57,6 +74,8 @@ def contact_sheets(captures):
         sheet.save(out/f'contact-{i//12+1:02d}.jpg',quality=88)
 
 try:
+ await_revision()
+ report['deployed_revision']=deployed_revision() if args.revision else None
  with sync_playwright() as pw:
     browser=pw.chromium.launch(args=['--no-sandbox','--disable-dev-shm-usage'])
     page=browser.new_page(viewport={'width':1920,'height':1080},device_scale_factor=1)
@@ -79,7 +98,9 @@ try:
     report['audit']=page.evaluate('window.motionAudit')
     report['final_status']=page.locator('#feedstatus').inner_text()
     browser.close()
+    if args.revision:assert deployed_revision()==args.revision,'Deployment changed during motion audit'
     assert len(report['audit']['scenes'])>=7,report['audit']['scenes']
+    assert len(report['audit']['energyPanels'])==6,report['audit']['energyPanels']
     assert report['audit']['zoomFrames']>0
     assert not report['browser_errors'],report['browser_errors']
     assert not report['failed_assets'],report['failed_assets']
