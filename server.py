@@ -167,6 +167,313 @@ def floods():
         if old is None or (row.get('time') or '',-row['severity'])>(old.get('time') or '',-old['severity']):unique[row['id']]=row
     return sorted(unique.values(),key=lambda x:(x['severity'],x['id']))
 
+def quake_name(title):
+    # BGS titles sometimes include provider prefix, magnitude and a long date.
+    m=re.match(r'(?i)^UK Earthquake alert\s*:\s*M(?:L|w)?\s*-?\d+(?:\.\d+)?\s*:\s*(.+)
+    out=[]
+    entries=rss(fetch(BGS))
+    for r in entries:
+        p={}; parts=r.get('point','').split()
+        if len(parts)>=2:p=point(*parts[:2])
+        if not p:p=point(r.get('lat'),r.get('long') or r.get('lon'))
+        if not p:continue
+        title=txt(r.get('title')); desc=txt(r.get('description')); match=re.search(r'(?i)(?:magnitude|\bM\s*[Ll]?)\s*[:=]?\s*(-?\d+(?:\.\d+)?)',title+' '+desc) or re.search(r'(?i)\b(-?\d+(?:\.\d+)?)\s*(?:ML|Mw|mb)\b',title+' '+desc)
+        mag=num(match.group(1)) if match else None
+        date=iso(r.get('pubdate') or r.get('updated') or r.get('date'))
+        out.append(dict(p,id=r.get('guid') or r.get('link') or title+str(date),name=quake_name(title),detail=desc[:240],magnitude=mag,time=date,sourceTitle=title))
+    if entries and not out: raise ValueError('Earthquake feed contains no recognisable coordinates')
+    unique={}
+    for row in out:
+        old=unique.get(row['id'])
+        if old is None or (row.get('time') or '')>(old.get('time') or ''):unique[row['id']]=row
+    return sorted(unique.values(),key=lambda x:x.get('time') or '',reverse=True)
+
+def air():return model(True)
+
+def overflow_company(company,url):
+    out=[]; offset=0; seen_oids=set()
+    oid='ObjectId' if company in ('South West Water','Anglian Water') else 'OBJECTID'
+    fields=oid+',Id,'+('company,status,statusStart,receivingWaterCourse,lastUpdated,latitude,longitude' if company=='South West Water' else 'Company,Status,StatusStart,ReceivingWaterCourse,LastUpdated,Latitude,Longitude')
+    while True:
+        q=u.urlencode({'where':'1=1','outFields':fields,'returnGeometry':'true','outSR':4326,'orderByFields':oid,'resultOffset':offset,'resultRecordCount':1000,'f':'json'})
+        d=js(url+'/query?'+q); rows=d.get('features')
+        if not isinstance(rows,list):raise ValueError('ArcGIS response missing features')
+        for f in rows:
+            a={k.lower():v for k,v in f.get('attributes',{}).items()}; g=f.get('geometry') or {}; p=point(a.get('latitude'),a.get('longitude')) or point(g.get('y'),g.get('x'))
+            object_id=a.get('objectid')
+            if object_id is None:raise ValueError('Monitor object ID missing')
+            if object_id in seen_oids:raise ValueError('Duplicate monitor page or object ID')
+            seen_oids.add(object_id)
+            status=num(a.get('status')); status=status if status in (-1,0,1) else None; name=txt(a.get('receivingwatercourse') or a.get('id') or 'Monitor')
+            out.append(dict(p,id=company+':'+str(a['id'] if a.get('id') not in (None,'') else object_id),name=name,detail=company,company=company,status=status,time=iso(a.get('statusstart')),updated=iso(a.get('lastupdated'))))
+        if not d.get('exceededTransferLimit'):break
+        if not rows or offset>25000: raise ValueError('Incomplete overflow pagination')
+        offset+=len(rows)
+    if not out:raise ValueError('No monitors returned')
+    at=dt.datetime.now(UTC)
+    if not any(timestamp_current(r['updated'],OVERFLOW_MAX_AGE,at) for r in out):raise ValueError('Overflow source timestamps missing or overdue')
+    # Do not count a monitor with an old or missing timestamp as active or stopped.
+    for r in out:
+        if not timestamp_current(r['updated'],OVERFLOW_MAX_AGE,at):
+            r['status']=None
+    # Some feeds can repeat a logical monitor ID with separate ArcGIS object IDs.
+    unique={}
+    for row in out:
+        old=unique.get(row['id'])
+        if old is None or (row.get('updated') or '',row['status'] is not None)>(old.get('updated') or '',old['status'] is not None):unique[row['id']]=row
+    return list(unique.values())
+
+def overflow():
+    rows=[]; coverage={}
+    with cf.ThreadPoolExecutor(max_workers=min(8,len(OVERFLOW_PROVIDERS))) as pool:
+        futures={pool.submit(overflow_company,name,url):name for name,url in OVERFLOW_PROVIDERS.items()}
+        for f in cf.as_completed(futures):
+            name=futures[f]
+            try:
+                data=f.result(); rows.extend(data);coverage[name]={'status':'available','monitors':len(data),'active':sum(r['status']==1 for r in data),'updated':max((r['updated'] for r in data if r.get('updated') and timestamp_current(r['updated'],OVERFLOW_MAX_AGE)),default=None)}
+            except Exception as exc:
+                coverage[name]={'status':'unavailable','monitors':None,'active':None};print(name,'overflow:',str(exc)[:160],flush=True)
+    if not any(v['status']=='available' for v in coverage.values()):raise ValueError('All overflow providers unavailable')
+    return {'rows':sorted(rows,key=lambda r:r['id']),'coverage':coverage}
+
+FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(floods,300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream • CC BY 4.0 • indicative EDM • reporting regions only')}
+
+from energy import create_feeds, source_fresh, SOURCE_MAX_AGE, OUTAGE_MAX_AGE, OPERATORS
+FEEDS.update(create_feeds(js,iso,num,txt,point))
+
+if os.getenv('ENABLE_RAINVIEWER','1')=='1':
+    FEEDS['radar']=(radar,600,1800,'Weather data by RainViewer · https://www.rainviewer.com/ · past radar frames')
+
+def count(k,rows):
+    if k=='weather': return len(rows)
+    if k=='sewage': return sum(r.get('status')==1 for r in rows)
+    if k=='powercuts':return sum(r.get('customers',0) for r in rows)
+    return len(rows)
+
+def history_value(k,rows):
+    if k.startswith('energy_'):
+        # Only meaningful scalar observations belong in history; not arbitrary fuel/region rows or future forecasts.
+        return rows[-1].get('value') if rows and k in ('energy_demand','energy_frequency','energy_price','energy_carbon') else None
+    key={'weather':'wind','air':'index'}.get(k)
+    if key:
+        vals=[r[key] for r in rows if isinstance(r.get(key),(float,int))];return sum(vals)/len(vals) if vals else None
+    if k=='flood':return sum(r.get('severity')==3 for r in rows)
+    if k=='quake':return sum(0<=(dt.datetime.now(UTC)-dt.datetime.fromisoformat(r['time'])).total_seconds()<=604800 for r in rows if r.get('time'))
+    return count(k,rows)
+
+def event_candidates(k,rows):
+    if k=='flood':return [r for r in rows if r.get('severity',4)<=2]
+    if k=='quake':return [r for r in rows if r.get('magnitude') is not None and r['magnitude']>=1.5]
+    if k=='sewage':return [r for r in rows if r.get('status')==1]
+    if k=='powercuts':return [r for r in rows if r.get('customers',0)>=100]
+    return []
+
+def is_recent_event(k,r):
+    stamp=r.get('time')
+    if not stamp:return False
+    try: age=(dt.datetime.now(UTC)-dt.datetime.fromisoformat(stamp)).total_seconds()
+    except (ValueError,TypeError):return False
+    return -60<=age<=({'quake':86400,'flood':21600,'sewage':7200,'powercuts':7200}.get(k,3600))
+
+def store(k,rows):
+    coverage=rows.get('coverage') if isinstance(rows,dict) else None
+    if isinstance(rows,dict): rows=rows['rows']
+    with LOCK:
+        previous=STATE.get(k,{}); old=SEEN.get(k); candidates=event_candidates(k,rows); ids={str(r['id'])+':'+str(r.get('time')) for r in candidates}
+        if old is not None and not previous.get('error') and timestamp_current(previous.get('fetchedAt'),FEEDS[k][2]):
+            for r in candidates:
+                token=str(r['id'])+':'+str(r.get('time'))
+                if token not in old and 'lat' in r and 'lon' in r and is_recent_event(k,r) and (not coverage or previous.get('coverage',{}).get(r.get('company'),{}).get('status')=='available') and (k!='powercuts' or (not previous.get('error') and source_fresh(previous.get('fetchedAt'),FEEDS[k][2]/60) and source_fresh(previous.get('coverage',{}).get(r.get('company'),{}).get('updated'),OUTAGE_MAX_AGE))):
+                    EVENT.append(dict(r,topic=k,eventId=k+':'+token,detectedAt=now()))
+        SEEN[k]=ids | (old or set())
+        if len(SEEN[k])>15000:SEEN[k]=ids | {e['eventId'].split(':',1)[1] for e in EVENT if e.get('topic')==k}
+        del EVENT[:-50]
+        STATE[k]={'rows':rows,'fetchedAt':now(),'error':None,'source':FEEDS[k][3],**({'coverage':coverage} if coverage is not None else {})}
+        if coverage is not None and {n for n,v in coverage.items() if v['status']=='available'} != {n for n,v in previous.get('coverage',{}).items() if v['status']=='available'}: HISTORY[k]=[]
+        if k in MODEL_MAX_AGE and {r['id'] for r in rows}!={r['id'] for r in previous.get('rows') or []}:HISTORY[k]=[]
+        h=HISTORY.setdefault(k,[]); h.append({'time':now(),'value':history_value(k,rows)}); del h[:-288]
+        persist()
+
+def persist():
+    # Optional Railway volume; atomic replacement avoids half-written files on restart.
+    if os.getenv('NO_POLL')=='1' or os.getenv('DISABLE_CACHE')=='1':return
+    try:
+        CACHE_PATH.parent.mkdir(parents=True,exist_ok=True)
+        tmp=CACHE_PATH.with_suffix('.tmp')
+        tmp.write_text(json.dumps({'version':1,'history':HISTORY,'coverage':{k:v.get('coverage',{}) for k,v in STATE.items() if k in ('sewage','powercuts')}}))
+        os.replace(tmp,CACHE_PATH)
+    except OSError as e:print('History cache unavailable:',e,flush=True)
+
+def restore():
+    try:
+        d=json.loads(CACHE_PATH.read_text())
+        if d.get('version')!=1:return
+        with LOCK:
+            for k,h in d.get('history',{}).items():
+                if k in FEEDS and isinstance(h,list):HISTORY[k]=[x for x in h if isinstance(x,dict) and x.get('time') and 0<=(dt.datetime.now(UTC)-dt.datetime.fromisoformat(x['time'])).total_seconds()<172800][-288:]
+            # Do not restore current rows or event queue: new process must fetch fresh data.
+            # First poll is always baseline, preventing restart-driven false alerts.
+            for k,v in d.get('coverage',{}).items():
+                if k in FEEDS:STATE[k]={'rows':None,'fetchedAt':None,'source':FEEDS[k][3],'coverage':v}
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):pass
+
+def retry_delay(interval,failures):
+    return min(interval,60*2**min(max(0,failures-1),5))
+
+def worker(k):
+    fn,interval,_,source=FEEDS[k]
+    failures=0
+    while not STOP.is_set():
+        delay=interval
+        try:
+            store(k,fn())
+            failures=0
+        except Exception as e:
+            failures+=1
+            with LOCK:STATE.setdefault(k,{'rows':None,'fetchedAt':None,'source':source})['error']=str(e)[:160]
+            print(k,'feed error:',str(e),flush=True)
+            # Rate limits retain the normal polling interval. Transient errors recover sooner.
+            if getattr(e,'code',None)!=429:delay=retry_delay(interval,failures)
+            else:
+                retry=(getattr(e,'headers',None) or {}).get('Retry-After')
+                if retry:
+                    try:delay=max(interval,min(86400,int(retry)))
+                    except (ValueError,TypeError):
+                        stamp=iso(retry)
+                        if stamp:delay=max(interval,min(86400,(dt.datetime.fromisoformat(stamp)-dt.datetime.now(UTC)).total_seconds()))
+        STOP.wait(delay)
+
+def snapshot():
+    with LOCK:
+        result={}
+        for k,(_,_,ttl,source) in FEEDS.items():
+            d=STATE.get(k,{'rows':None,'fetchedAt':None,'error':None,'source':source}); stamp=d.get('fetchedAt'); age=(dt.datetime.now(UTC)-dt.datetime.fromisoformat(stamp)).total_seconds() if stamp else None
+            status='pending' if not stamp and not d.get('error') else 'unavailable' if not stamp else 'stale' if d.get('error') or age>ttl else 'available'
+            # A recent HTTP response does not make an old source observation current.
+            at=dt.datetime.now(UTC)
+            if status=='available' and k in MODEL_MAX_AGE:
+                d={**d,'rows':[r for r in d['rows'] or [] if timestamp_current(r.get('time'),MODEL_MAX_AGE[k],at)]}
+                if not d['rows']:status='stale'
+            if status=='available' and k=='radar':
+                d={**d,'rows':[r for r in d['rows'] or [] if timestamp_current(r.get('time'),9000,at,120)]}
+                if not any(timestamp_current(r.get('time'),2700,at,120) for r in d['rows']):status='stale'
+            if status=='available' and k in SOURCE_MAX_AGE:
+                measured=max((r['time'] for r in d['rows'] or [] if r.get('time')),default=None)
+                if not source_fresh(measured,SOURCE_MAX_AGE[k],at):status='stale'
+            if status=='available' and k=='energy_forecast':
+                if not any(source_fresh(r.get('published'),1440,at) and r.get('time','')>at.isoformat() for r in d['rows'] or []):status='stale'
+            snapshot_history=HISTORY.get(k,[])[:]
+            if k in MODEL_MAX_AGE and len(d.get('rows') or [])!=len(STATE.get(k,{}).get('rows') or []):snapshot_history=[]
+            if k=='sewage' and d.get('rows') is not None and 'coverage' in d:
+                # The dataset may still be fetch-fresh while individual monitors age out.
+                # Keep unknown monitors, but never count their old status as active.
+                rows=[r if timestamp_current(r.get('updated'),OVERFLOW_MAX_AGE,at) else {**r,'status':None} for r in d['rows']]
+                coverage={}
+                reporting=set()
+                for name in OVERFLOW_PROVIDERS:
+                    v=dict(d['coverage'].get(name,{}))
+                    provider_rows=[r for r in rows if r.get('company')==name]
+                    if v.get('status')=='available' and status=='available' and any(timestamp_current(r.get('updated'),OVERFLOW_MAX_AGE,at) for r in provider_rows):
+                        reporting.add(name);v.update(monitors=len(provider_rows),active=sum(r.get('status')==1 for r in provider_rows))
+                    else:
+                        v.update(status='stale' if v.get('status')=='available' else v.get('status','unavailable'),monitors=None,active=None)
+                    coverage[name]=v
+                rows=[r for r in rows if r.get('company') in reporting]
+                if reporting!={n for n,v in d['coverage'].items() if v.get('status')=='available'}:snapshot_history=[]
+                d={**d,'rows':rows,'coverage':coverage}
+                if status=='available' and not reporting:status='stale'
+            if k=='powercuts':
+                # A provider can age out between polls. Never keep its stale rows in
+                # a still-available partial feed, or report stale coverage as live.
+                coverage={}
+                for name in OPERATORS:
+                    v=dict(d.get('coverage',{}).get(name,{}))
+                    provider_rows=[r for r in d.get('rows') or [] if r.get('company')==name]
+                    if v.get('status')=='available':
+                        if status!='available' or not source_fresh(v.get('updated'),OUTAGE_MAX_AGE,at) or any(not source_fresh(r.get('updated'),OUTAGE_MAX_AGE,at) for r in provider_rows):
+                            v.update(status='stale',customers=None,incidents=None)
+                    else:v.update(status=v.get('status','pending' if status=='pending' else 'unavailable'),customers=None,incidents=None)
+                    coverage[name]=v
+                reporting={n for n,v in coverage.items() if v['status']=='available'}
+                if reporting!={n for n,v in d.get('coverage',{}).items() if v.get('status')=='available'}:snapshot_history=[]
+                d={**d,'coverage':coverage,'rows':[r for r in d['rows'] if r.get('company') in reporting] if d.get('rows') is not None else None}
+                if status=='available' and not reporting:status='stale'
+            result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':snapshot_history,'count':count(k,d['rows']) if d.get('rows') is not None and (k not in ('powercuts','sewage','weather','weather_grid','air','radar') or status=='available') else None}
+        return {'generatedAt':now(),'feeds':result,'events':[e for e in EVENT if (dt.datetime.now(UTC)-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
+
+def broadcast_snapshot(snap):
+    # OBS needs active coordinates and exact totals, not thousands of inactive site records.
+    # The full /api/live response is preserved for diagnostics.
+    feeds=dict(snap['feeds'])
+    if 'sewage' in feeds:
+        f=dict(feeds['sewage']); rows=f.get('rows')
+        if rows is not None:
+            active_rows=[r for r in rows if r.get('status')==1]
+            stopped=sum(r.get('status')==0 for r in rows)
+            f['monitorTotals']={'monitors':len(rows),'active':len(active_rows),'stopped':stopped,'unknown':len(rows)-len(active_rows)-stopped}
+            f['latestReportAt']=max((r['time'] for r in rows if r.get('time')),default=None)
+            f['rows']=active_rows
+        feeds['sewage']=f
+    return {**snap,'feeds':feeds}
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self,*args,**kwargs):super().__init__(*args,directory=str(ROOT/'public'),**kwargs)
+    def list_directory(self,path):
+        self.send_error(404,'Not found')
+        return None
+    def do_HEAD(self):
+        self.do_GET()
+    def end_headers(self):
+        # HTML and executable assets must revalidate after a Railway rollout.
+        if u.urlsplit(self.path).path.endswith(('.html','.js','.css')) or u.urlsplit(self.path).path in ('/','/broadcast'):
+            self.send_header('Cache-Control','no-cache')
+        self.send_header('X-Content-Type-Options','nosniff')
+        super().end_headers()
+    def do_GET(self):
+        p=u.urlsplit(self.path).path
+        if p in ('/api/live','/api/broadcast','/health','/ready'):
+            snap=snapshot()
+            statuses={k:v['status'] for k,v in snap['feeds'].items()}
+            core=('weather','weather_grid','flood','quake','air','sewage')
+            ready=all(statuses.get(k)=='available' for k in core)
+            partial=[k for k,v in snap['feeds'].get('sewage',{}).get('coverage',{}).items() if v.get('status')!='available']
+            data=snap if p=='/api/live' else broadcast_snapshot(snap) if p=='/api/broadcast' else {'ok':True if p=='/health' else ready,'ready':ready,'revision':os.getenv('RAILWAY_GIT_COMMIT_SHA') or os.getenv('BRITAIN_LIVE_REVISION'),'feeds':statuses,'partialOverflowProviders':partial,'partialPowercutProviders':[k for k,v in snap['feeds'].get('powercuts',{}).get('coverage',{}).items() if v.get('status')!='available']}
+            b=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
+            def accepts_gzip():
+                for token in self.headers.get('Accept-Encoding','').split(','):
+                    name,*params=token.strip().lower().split(';')
+                    if name.strip()!='gzip':continue
+                    try:return all(float(p.split('=',1)[1])>0 for p in params if p.strip().startswith('q='))
+                    except (ValueError,IndexError):return False
+                return False
+            compress=len(b)>4096 and accepts_gzip()
+            if compress:b=gzip.compress(b,compresslevel=3,mtime=0)
+            self.send_response(503 if p=='/ready' and not ready else 200)
+            self.send_header('Content-Type','application/json; charset=utf-8')
+            self.send_header('Cache-Control','no-store')
+            self.send_header('Vary','Accept-Encoding')
+            if compress:self.send_header('Content-Encoding','gzip')
+            self.send_header('Content-Length',str(len(b)));self.end_headers()
+            try:
+                if self.command!='HEAD':self.wfile.write(b)
+            except (BrokenPipeError,ConnectionResetError):pass
+            return
+        if p=='/broadcast':self.path='/index.html'
+        if self.command=='HEAD':super().do_HEAD()
+        else:super().do_GET()
+
+if __name__=='__main__':
+    if os.getenv('NO_POLL')!='1':
+        restore()
+        for k in FEEDS:threading.Thread(target=worker,args=(k,),daemon=True).start()
+    server=ThreadingHTTPServer(('0.0.0.0',int(os.getenv('PORT','8080'))),Handler);print('Britain Live listening',server.server_address,flush=True)
+    try:server.serve_forever()
+    finally:STOP.set();server.server_close()
+,title)
+    if not m:return title
+    location=re.split(r'(?i),?\s+(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)\b',m.group(1),maxsplit=1)[0].strip(' ,:')
+    return re.sub(r',\s*',', ',location) or title
+
 def quakes():
     out=[]
     entries=rss(fetch(BGS))
