@@ -266,14 +266,24 @@ def restore():
                 if k in FEEDS:STATE[k]={'rows':None,'fetchedAt':None,'source':FEEDS[k][3],'coverage':v}
     except (OSError,ValueError,TypeError,KeyError,AttributeError):pass
 
+def retry_delay(interval,failures):
+    return min(interval,60*2**min(max(0,failures-1),5))
+
 def worker(k):
     fn,interval,_,source=FEEDS[k]
+    failures=0
     while not STOP.is_set():
-        try:store(k,fn())
+        delay=interval
+        try:
+            store(k,fn())
+            failures=0
         except Exception as e:
+            failures+=1
             with LOCK:STATE.setdefault(k,{'rows':None,'fetchedAt':None,'source':source})['error']=str(e)[:160]
-            print(k, 'feed error:', str(e),flush=True)
-        STOP.wait(interval)
+            print(k,'feed error:',str(e),flush=True)
+            # Rate limits retain the normal polling interval. Transient errors recover sooner.
+            if getattr(e,'code',None)!=429:delay=retry_delay(interval,failures)
+        STOP.wait(delay)
 
 def snapshot():
     with LOCK:

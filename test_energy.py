@@ -38,3 +38,7 @@ class EnergyTests(unittest.TestCase):
   raw={'data':[{'measurementTime':(dt.datetime.now(server.UTC)-dt.timedelta(minutes=20)).isoformat(),'frequency':50}]}
   fn=energy.create_feeds(lambda _:raw,server.iso,server.num,server.txt,server.point)['energy_frequency'][0]
   with self.assertRaises(ValueError):fn()
+
+ def test_retry_delay_is_bounded(self):
+  self.assertEqual([server.retry_delay(900,n) for n in range(1,7)],[60,120,240,480,900,900])
+  self.assertEqual(server.retry_delay(60,10),60)
