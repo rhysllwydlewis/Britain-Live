@@ -109,5 +109,47 @@ with sync_playwright() as p:
  recovery.wait_for_function('!connectionDown && active("weather")')
  assert not errors2,errors2
  print('HTTP connection loss, stale data, persistent warning and recovery passed',flush=True)
+ # Test the real event queue and polling path. Inject only provider fixtures.
+ recovery.evaluate('idx=1;setScene("weather")')
+ recovery.wait_for_function('!changing && scene==="weather"')
+ recovery.evaluate('started=performance.now()-12000')
+ recovery.wait_for_function('weatherPhase===1 && target.z>1.25')
+ tour=recovery.evaluate('()=>({scene,idx,phase:weatherPhase,target:{...target},name:regionalName})')
+ # A fresh report arrives via the actual compact HTTP route while zooming.
+ import copy
+ fresh=copy.deepcopy(server.broadcast_snapshot(data))
+ stamp=server.now()
+ ev=dict(id='new-motion-q',name='TEST — new seismic report',lat=56.3,lon=-4.2,time=stamp,magnitude=2.4,topic='quake',eventId='quake:new-motion-q:'+stamp,detectedAt=stamp)
+ fresh['feeds']['quake']['rows'].append({k:v for k,v in ev.items() if k not in ('topic','eventId','detectedAt')})
+ fresh['feeds']['quake']['fetchedAt']=stamp
+ fresh['events']=[ev]
+ recovery.route('**/api/broadcast',lambda route:route.fulfill(status=200,content_type='application/json',body=json.dumps(fresh)))
+ recovery.evaluate('poll()')
+ recovery.wait_for_function('!changing && focus?.eventId==="quake:new-motion-q:"+focus.time',timeout=3500)
+ assert recovery.evaluate('suspendedTour.phase===1 && suspendedTour.scene==="weather"')
+ assert recovery.evaluate('target.z===2.7')
+ recovery.screenshot(path=str(out/'regional-interruption.png'))
+ recovery.evaluate('started=performance.now()-duration-10')
+ recovery.wait_for_function('!changing && !focus && scene==="weather"')
+ resumed=recovery.evaluate('()=>({scene,idx,phase:weatherPhase,target:{...target},name:regionalName})')
+ assert resumed==tour,(tour,resumed)
+ recovery.screenshot(path=str(out/'regional-resumed.png'))
+ # No repeat interruption from a duplicate snapshot.
+ recovery.evaluate('poll()')
+ recovery.wait_for_timeout(350)
+ assert recovery.evaluate('!focus && queue.length===0')
+ # Verify immediate interruption even in the first seven seconds of a scene.
+ recovery.evaluate('idx=0;setScene("overview")')
+ recovery.wait_for_function('!changing && scene==="overview"')
+ stamp2=server.now()
+ ev2={**ev,'id':'new-motion-q-2','name':'TEST — second seismic report','time':stamp2,'eventId':'quake:new-motion-q-2:'+stamp2,'detectedAt':stamp2}
+ fresh['feeds']['quake']['rows'].append({k:v for k,v in ev2.items() if k not in ('topic','eventId','detectedAt')})
+ fresh['feeds']['quake']['fetchedAt']=stamp2
+ fresh['events']=[ev,ev2]
+ recovery.evaluate('poll()')
+ recovery.wait_for_function('!changing && focus?.id==="new-motion-q-2"',timeout=3500)
+ assert recovery.evaluate('suspendedTour.elapsed<7000')
+ assert not errors2,errors2
+ print('Verified new HTTP report interrupts regional zoom immediately, resumes exact tour, suppresses duplicate and interrupts early scene',flush=True)
  b.close()
 httpd.shutdown();httpd.server_close()
