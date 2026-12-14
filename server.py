@@ -348,6 +348,9 @@ FEEDS.update(create_feeds(js,iso,num,txt,point,fetch=fetch))
 from extensions import create_feeds as create_extensions
 from operations import authorized, control, set_control, report as ops_report, started as ops_started, finished as ops_finished, scheduled as ops_scheduled, worker_health
 FEEDS.update(create_extensions(js,fetch,rss,iso,num,txt,point))
+from coverage_registry import build as build_coverage
+from waze_traffic import create_feed as create_waze_feed
+FEEDS.update(create_waze_feed(js,iso,num,txt,point))
 
 if os.getenv('ENABLE_RAINVIEWER','1')=='1':
     FEEDS['radar']=(radar,600,1800,'Weather data by RainViewer · https://www.rainviewer.com/ · past radar frames')
@@ -622,7 +625,7 @@ def snapshot():
             if k in ('flood','sewage','powercuts'):
                 d={**d,'resolutions':[r for r in d.get('resolutions',[]) if status=='available' and timestamp_current(r.get('resolvedAt'),7200) and reporting_provider(k,r,d.get('coverage'))]}
             result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':snapshot_history,'count':count(k,d['rows']) if status=='available' and d.get('rows') is not None else None}
-        return {'generatedAt':now(),'feeds':result,'events':[e for e in EVENT if (at-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
+        return {'generatedAt':now(),'feeds':result,'coverageMatrix':build_coverage(result),'events':[e for e in EVENT if (at-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
 
 def broadcast_snapshot(snap):
     # OBS needs active coordinates and exact totals, not thousands of inactive site records.
@@ -637,7 +640,7 @@ def broadcast_snapshot(snap):
             f['latestReportAt']=max((r['time'] for r in rows if r.get('time')),default=None)
             f['rows']=active_rows
         feeds['sewage']=f
-    return {**snap,'feeds':feeds,'control':control()}
+    return {**snap,'feeds':feeds,'coverageMatrix':build_coverage(feeds),'control':control()}
 
 # Short-lived shared snapshot bounds repeated expiry scans and serialization work
 # for concurrent OBS/browser/health requests. Direct snapshot() remains uncached.
