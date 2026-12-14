@@ -191,19 +191,19 @@ Checks against the reviewed categories: (1) headline cards remain scoped — flo
 
 | PR | Category | Type | Exact-head broadcast CI | Merge / deploy |
 |---|---|---|---|---|
-| #17 | NI parity (pre-existing, fixed) | Code | 49287401984 success | Awaiting owner merge |
-| #18 | Weather | Code | 49293011428 success | Awaiting owner merge |
-| #19 | Flooding | Code | 49294109874 success | Awaiting owner merge |
-| #20 | Earthquakes | Docs | n/a (docs only) | Awaiting owner merge |
-| #21 | Air quality | Docs (code in #18) | n/a | Awaiting owner merge |
-| #22 | Storm overflows | Docs | n/a | Awaiting owner merge |
-| #23 | Energy | Code | 49295622494 success | Awaiting owner merge |
-| #24 | Outlook | Code | 49296116721 success | Awaiting owner merge |
-| #25 | Coastal | Code | 49296626793 success | Awaiting owner merge |
-| #26 | Transport | Code | 49298673658 (see PR) | Awaiting owner merge |
-| #27 | Overview reconciliation | Docs | n/a | Awaiting owner merge |
+| #17 | NI parity (pre-existing, fixed) | Code | 49287401984 success | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #18 | Weather | Code | 49293011428 success | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #19 | Flooding | Code | 49294109874 success | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #20 | Earthquakes | Docs | n/a (docs only) | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #21 | Air quality | Docs (code in #18) | n/a | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #22 | Storm overflows | Docs | n/a | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #23 | Energy | Code | 49295622494 success | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #24 | Outlook | Code | 49296116721 success | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #25 | Coastal | Code | 49296626793 success | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #26 | Transport | Code | 49298673658 (see PR) | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #27 | Overview reconciliation | Docs | n/a | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
 
-PRs are stacked; merge in order #17 → #27. Merging to `main` (which deploys to Railway) was blocked by the session's permission policy, so nothing in V3.6 is DEPLOYED yet. `Live provider verification` fails overall on every head because of known external gaps (power operators, Scottish Water overdue, NI wind 502); no readiness check was weakened.
+All V3.6 PRs were merged in order on owner approval and deployed: Railway deployment 7c069cf6-099b-48ad-814a-2c5da317d6b5 (commit 1af2d18) SUCCESS. Production logs after start-up show only the known `energy_ni_wind` HTTP 502 (SONI upstream). `Live provider verification` fails overall on every head because of known external gaps (power operators, Scottish Water overdue, NI wind 502); no readiness check was weakened.
 
 #### Outstanding gaps (genuine, after V3.6)
 1. Wales flood warnings, river/rain levels, flood outlook — NRW registration.
