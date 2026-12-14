@@ -1,13 +1,15 @@
 name: Live provider verification
 on:
   push:
-    branches: [main]
+    branches: [main, 'audit/p0-*']
     paths:
       - '.github/workflows/live-provider-verification.yml'
       - 'checks/live_providers.py'
       - 'server.py'
       - 'energy.py'
       - 'extensions.py'
+      - 'coverage_registry.py'
+      - 'waze_traffic.py'
       - 'operations.py'
   workflow_dispatch:
 concurrency:
