@@ -223,6 +223,7 @@ with sync_playwright() as p:
   assert page.evaluate('document.querySelectorAll(".context-rail").length===3 && [...document.querySelectorAll(".context-rail")].every(e=>e.scrollHeight<=e.clientHeight+2 && e.scrollWidth<=e.clientWidth+2)'),('extended rail',extra)
   assert page.evaluate('k=>document.querySelector(".header-topics .current").dataset.topic===k',extra)
   assert page.evaluate('[...document.querySelectorAll(".header-topics span")].every(e=>e.scrollWidth<=e.clientWidth+2&&e.getBoundingClientRect().right<=document.querySelector(".clock").getBoundingClientRect().left)'),('category strip',extra)
+  if extra=='outlook':assert 'Met Office warnings' in page.locator('#detail').inner_text(),'outlook warnings panel missing'
   page.screenshot(path=str(out/(extra+'.png')))
   page.evaluate('started=performance.now()-15000');wait_for(page,'weatherPhase===1')
   assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2'),extra

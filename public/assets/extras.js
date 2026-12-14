@@ -39,12 +39,19 @@ const Extras=(()=>{
    railBox(k,'MAP COVERAGE',roadLabel(key),'<div class="context-stat-grid">'+mini('Mapped',active(trafficMode(phase))?fmt(mapped.length):'—')+mini('Unmapped',active(trafficMode(phase))?fmt(r.length-mapped.length):'—')+'</div><p class="railnote">Only provider-supplied locations are plotted. Missing coordinates do not mean a road is clear.</p>')+
    railBox(k,'NETWORK SCOPE','Partial UK',states([['England outside London (official)',null],['Scotland live incidents',null],...(trafficKeys().includes('traffic_waze')?[]:[['Waze partner access',null]])])+'<div class="context-note">Selected regional road feeds only. Not an all-UK road or rail status.</div>');
  }
+const londonDate=v=>{const t=Date.parse(v);return Number.isFinite(t)?new Date(t).toLocaleDateString('en-CA',{timeZone:'Europe/London'}):null;};
+ function warningPanel(day){const f=typeof feed==='function'?feed('weather_warnings'):{};const credit='Met Office Weather Warnings · © Crown copyright '+new Date().getFullYear()+', Met Office · delays possible; latest at metoffice.gov.uk';
+  if(!f||f.status==='pending')return '';
+  if(!active('weather_warnings'))return panel('Met Office warnings','<p>Warning service unavailable · not an all-clear</p>',credit);
+  const w=get('weather_warnings').filter(x=>!day||((londonDate(x.validFrom)||londonDate(x.validTo))<=day&&day<=londonDate(x.validTo)));
+  if(!w.length)return panel('Met Office warnings','<p>No warnings valid on this day</p>',credit);
+  const top=w[0];return panel('Met Office warnings','<p><b>'+esc(w.length+' valid · '+['Red','Amber','Yellow'].map(l=>w.filter(x=>x.level===l).length+' '+l.toLowerCase()).filter(t=>!t.startsWith('0 ')).join(', '))+'</b> · '+esc(top.level+' '+top.hazard.toLowerCase()+(top.nations?.length?' · '+top.nations.join(', '):''))+'</p>',credit);}
  function hasForecastSite(n,phase){return forecast(phase).some(x=>x.name===n);}
  function view(k,phase){
   if(k==='outlook'){
    const r=forecast(phase),day=dateKey(phase),temps=r.flatMap(x=>[x.min,x.max]).filter(Number.isFinite),rain=r.filter(x=>Number.isFinite(x.rain)),wind=r.map(x=>x.wind).filter(Number.isFinite);
    const title=day?new Date(day+'T12:00:00Z').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short',timeZone:'Europe/London'}):'Weather outlook';
-   return {title,note:'Daily model forecast · not observed conditions',summary:big(range(temps),'°C','Temperature range at '+r.length+' sampled locations'),detail:r.length?panel('Forecast across the nations',table(['Capital','Low / high','Rain'],['London','Cardiff','Edinburgh','Belfast'].map(n=>{const a=r.find(x=>x.name===n);return [n,a?fmt(a.min,1)+' / '+fmt(a.max,1)+'°':'—',a&&Number.isFinite(a.rain)?fmt(a.rain,1)+' mm':'—'];})))+panel('Forecast indicators',factStrip([fact('Wet locations',rain.length?rain.filter(x=>x.rain>0).length+' / '+rain.length:'—','','Daily rainfall'),fact('Maximum wind',wind.length?fmt(Math.max(...wind)):'—','mph','Model samples')]),'Not a severe-weather warning.'):empty()};
+   return {title,note:'Daily model forecast · not observed conditions',summary:big(range(temps),'°C','Temperature range at '+r.length+' sampled locations'),detail:r.length?panel('Forecast across the nations',table(['Capital','Low / high','Rain'],['London','Cardiff','Edinburgh','Belfast'].map(n=>{const a=r.find(x=>x.name===n);return [n,a?fmt(a.min,1)+' / '+fmt(a.max,1)+'°':'—',a&&Number.isFinite(a.rain)?fmt(a.rain,1)+' mm':'—'];})))+panel('Forecast indicators',factStrip([fact('Wet locations',rain.length?rain.filter(x=>x.rain>0).length+' / '+rain.length:'—','','Daily rainfall'),fact('Maximum wind',wind.length?fmt(Math.max(...wind)):'—','mph','Model samples')]),'Model indicators are not severe-weather warnings.')+warningPanel(day):empty()};
   }
   if(k==='coastal'&&coastalMode(phase)==='marine'){
    const r=get('marine'),ranked=r.slice().sort((a,b)=>b.value-a.value),peak=ranked[0];
