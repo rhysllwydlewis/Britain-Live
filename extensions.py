@@ -224,7 +224,8 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
             key=r['Ref ID'];out[key]={**p,'id':key,'name':txt(r['Site Name'])[:100],'technology':txt(r['Technology Type']),'value':cap,'time':'2026-11-13T00:00:00+00:00'}
         if not out:raise ValueError('No operational REPD projects')
         return sorted(out.values(),key=lambda x:-x['value'])[:200]
-    return {'energy_sites':(sites,86400,172800,'DESNZ REPD October 2026, published 13 Nov · OGL v3.0 · selected operational projects ≥20 MW · approximate locations, not live output'),
+    return {'water_resources':(water_resources,21600,43200,'Environment Agency weekly drought reports · Crown copyright · OGL v3.0 · England only'),
+            'energy_sites':(sites,86400,172800,'DESNZ REPD October 2026, published 13 Nov · OGL v3.0 · selected operational projects ≥20 MW · approximate locations, not live output'),
             'marine':(marine,1800,5400,'Open-Meteo Marine API · model wave height and period at offshore samples · not navigational advice'),
             'scottish_levels':(scottish_levels,900,3600,'SEPA hydrometric data · Open Government Licence v3.0 · provisional local gauge levels, not warnings'),
             'traffic_london':(traffic_london,300,1200,'Powered by TfL Open Data · published London road disruptions · not all England'),
