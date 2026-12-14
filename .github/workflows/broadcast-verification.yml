@@ -1,7 +1,7 @@
 name: Broadcast integration evidence
 on:
   push:
-    branches: [main, 'audit/**']
+    branches: [main, 'audit/**', 'traffic-partner-ready-*']
     paths:
       - 'public/**'
       - 'server.py'
@@ -10,6 +10,8 @@ on:
       - 'README.md'
       - 'operations.py'
       - 'extensions.py'
+      - 'waze_traffic.py'
+      - 'test_waze_traffic.py'
       - 'test_operations.py'
       - 'test_energy.py'
       - 'test_server.py'
@@ -44,8 +46,8 @@ jobs:
           set -o pipefail
           mkdir -p evidence
           git rev-parse HEAD | tee evidence/commit.txt
-          git ls-tree -r HEAD public checks server.py energy.py reconciliation.py operations.py extensions.py test_server.py test_energy.py test_operations.py Dockerfile railway.json > evidence/source-hashes.txt
-          python -m unittest -v test_server test_energy test_operations 2>&1 | tee evidence/backend.txt
+          git ls-tree -r HEAD public checks server.py energy.py reconciliation.py operations.py extensions.py waze_traffic.py test_waze_traffic.py test_server.py test_energy.py test_operations.py Dockerfile railway.json > evidence/source-hashes.txt
+          python -m unittest -v test_server test_energy test_operations test_waze_traffic 2>&1 | tee evidence/backend.txt
           node --check public/assets/broadcast-policy.js
           node checks/broadcast_policy_test.js
           node --check public/app.js
