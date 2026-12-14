@@ -87,6 +87,26 @@ Live sample: #18 head provider probe, run 49293011363, 13:05 UTC (monitors / mon
 
 Annual EDM returns (Rivers Trust 2023–2025, HD 2025) are historical and are not shown as live activity. No code change: the coverage matrix already shows Wales Partial (Hafren missing) and NI Missing with those notes.
 
+### Category 7 — Energy and power (PR: Coverage Completion — Energy)
+
+| Ref | Geographical area | Required data | Existing provider | Actual coverage | Gap identified | Proposed solution | Status |
+|---|---|---|---|---|---|---|---|
+| CC-E01 | Northern Ireland | System demand (actual) | SONI/EirGrid legacy `DashboardService.svc` | Unavailable: HTTP 503 (probe batch 2) — the deployed adapter had never reported | Feed broken by provider endpoint retirement | Current Smart Grid Dashboard `/api/chart/?region=NI&chartType=demand&areas=demandactual` — keyless, same open-data licence, `SYSTEM_DEMAND` 15-min rows, latest 13:00 at 13:08 UTC probe | IMPLEMENTED · LIVE VERIFIED (schema) |
+| CC-E02 | Northern Ireland | System generation (actual) | None | Missing | NI generation absent (GB generation must not stand in) | Same API, `chartType=generation&areas=generationactual`, field `GEN_EXP` (1,136 MW at 00:00 sample) | IMPLEMENTED · LIVE VERIFIED (schema) |
+| CC-E03 | Northern Ireland | Wind output (actual) | Legacy vargen export (HTTP 500 .NET host failure) | Unavailable | Provider side: new API `chartType=wind` returned 502 "Upstream unavailable" for NI and ALL in batches 3–4 | Adapter moved to the current API with strict `WIND_ACTUAL` field check, so it reports automatically when SONI restores the series; never substituted | IMPLEMENTED · BLOCKED BY PROVIDER (upstream 502 at sample) |
+| CC-E04 | Northern Ireland | Frequency, carbon intensity | None | Missing | Not published as NI-only machine series (all-island only) | Do not substitute all-island/ROI | NO SUITABLE SOURCE FOUND |
+| CC-E05 | England, Wales, Scotland | GB demand, generation, frequency, carbon, price | Elexon BMRS, NESO Carbon Intensity | Reporting | None — explicitly labelled Great Britain, not UK | — | COVERED |
+| CC-E06 | London, South East and East of England | Distribution outages | UK Power Networks ODS | Reporting (one transient read timeout in run 49293011363) | None | — | COVERED |
+| CC-E07 | North East England, Yorkshire, north Lincolnshire | Distribution outages | Northern Powergrid ODS | 39 incidents / 1,017 customers at sample | None | — | COVERED |
+| CC-E08 | Midlands, South West England, South Wales | Distribution outages | NGED Connected Data | 38 incidents / 590 customers | None | — | COVERED |
+| CC-E09 | North of Scotland incl. Highlands and islands; central southern England | Distribution outages | SSEN PowerTrack | 17 incidents / 230 customers | None | — | COVERED |
+| CC-E10 | Central and southern Scotland (Glasgow, Edinburgh, Dumfries & Galloway, Borders, Fife, Ayrshire), North Wales, Merseyside, Cheshire, north Shropshire | Distribution outages | None | Missing | SP Energy Networks territory uncovered | SPEN Open Data Portal, Distribution Network Live Outages (SPEN_026) — free registration/API key | REGISTRATION REQUIRED |
+| CC-E11 | North West England: Greater Manchester, Lancashire, Cumbria, parts of Cheshire/Derbyshire | Distribution outages | None | Missing | Electricity North West territory uncovered | ENW ODS `live_incidents` — anonymous request returns HTTP 403 (batch 1); free registration/API key | REGISTRATION REQUIRED |
+| CC-E12 | Northern Ireland (all) | Distribution outages | None | Missing | NIE Networks territory uncovered | NIE ODS `nie-networks-network-faults` — anonymous HTTP 403 (batch 1); free registration/API key | REGISTRATION REQUIRED |
+| CC-E13 | GB | Renewable project inventory | DESNZ REPD Q3 2026 | Dated inventory, labelled | None | Quarterly refresh | COVERED |
+
+Outages.uk aggregator remains optional/secondary (BL-G07) and is not registered: direct operator keys close the same gaps with clear rights. When SPEN/ENW/NIE keys are added the existing `powercuts` reconciliation and the coverage-matrix operator rows already expect these three operators.
+
 ## Live work register — update 14 December 2026 (V3.5 Northern Ireland parity pass)
 
 This table is the current operational backlog; the historical coverage matrix below is the V3.0 baseline, not a claim that open PRs are deployed. Agents: select one item, note the branch/PR and date here before duplicating work, and update the row with commit, live sample, CI, deployment and remaining limitations. Status sequence: OPEN → IN DEVELOPMENT → PR/TESTING → MERGED → LIVE VERIFIED; BLOCKED is a separate state with explicit next action. Never mark complete on fixture evidence alone. Keep owner signup actions in the companion checklist.

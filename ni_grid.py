@@ -1,4 +1,7 @@
-"""Northern Ireland actual demand/wind from EirGrid Group Smart Grid Dashboard.
+"""Northern Ireland actual demand, generation and wind from EirGrid Group Smart Grid Dashboard.
+V3.6: the legacy DashboardService.svc (HTTP 503) and vargen export (HTTP 500 .NET host failure)
+endpoints are retired; the current dashboard serves the same series from /api/chart/ (verified
+live 14 Dec 2026: NI SYSTEM_DEMAND and GEN_EXP 15-minute rows, latest 13:00 at a 13:08 UTC probe).
 Open data licence: https://www.smartgriddashboard.com/ni/open-data-license/
 Do not mix NI with all-island or GB series.
 """
@@ -7,8 +10,8 @@ from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 UTC=dt.timezone.utc
 ATTRIBUTION='Supported by EirGrid Group Data'
-DEMAND='https://www.smartgriddashboard.com/DashboardService.svc/data'
-WIND='https://www.vargen.smartgriddashboard.com/api/export'
+CHART='https://www.smartgriddashboard.com/api/chart/'
+SERIES={'demand':('demand','demandactual'),'generation':('generation','generationactual'),'wind':('wind','windactual')}
 def local_timestamp(value):
     if not isinstance(value,str):return None
     try:
@@ -26,8 +29,8 @@ def local_timestamp(value):
     return a.astimezone(UTC)
 def parse(payload,kind,num,now=None):
     now=now or dt.datetime.now(UTC)
-    if not isinstance(payload,dict) or payload.get('ErrorMessage') or not isinstance(payload.get('Rows'),list) or len(payload['Rows'])>1000:raise ValueError('Invalid NI system series')
-    allowed={'demand':{'SYSTEM DEMAND','DEMAND_ACTUAL','DEMAND ACTUAL'},'wind':{'WIND_ACTUAL'}}[kind]
+    if not isinstance(payload,dict) or payload.get('ErrorMessage') or payload.get('error') or not isinstance(payload.get('Rows'),list) or len(payload['Rows'])>1000:raise ValueError('Invalid NI system series')
+    allowed={'demand':{'SYSTEM_DEMAND','SYSTEM DEMAND','DEMAND_ACTUAL','DEMAND ACTUAL'},'generation':{'GEN_EXP'},'wind':{'WIND_ACTUAL'}}[kind]
     out={}
     for row in payload['Rows']:
         if not isinstance(row,dict):raise ValueError('Invalid NI series row')
@@ -43,10 +46,9 @@ def parse(payload,kind,num,now=None):
     return rows
 def create_feeds(js,num):
     def read(kind):
-        now=dt.datetime.now(UTC);local=now.astimezone(ZoneInfo('Europe/Dublin'));start=local.date()-dt.timedelta(days=1)
-        if kind=='demand':
-            url=DEMAND+'?'+urlencode({'area':'demandActual','region':'NI','datefrom':start.strftime('%d-%b-%Y'),'dateto':(local.date()+dt.timedelta(days=1)).strftime('%d-%b-%Y')})
-        else:url=WIND+'/'+start.strftime('%Y%m%d')+'0000/'+local.strftime('%Y%m%d%H%M')+'/NI/WIND?FORMAT=JSON'
+        now=dt.datetime.now(UTC);day=now.astimezone(ZoneInfo('Europe/Dublin')).strftime('%d-%b-%Y');chart,area=SERIES[kind]
+        url=CHART+'?'+urlencode({'region':'NI','chartType':chart,'dateRange':'day','dateFrom':day,'dateTo':day,'areas':area})
         return parse(js(url),kind,num,now)
     return {'energy_ni_demand':(lambda:read('demand'),900,1800,ATTRIBUTION+' · Northern Ireland actual demand · MW'),
+            'energy_ni_generation':(lambda:read('generation'),900,1800,ATTRIBUTION+' · Northern Ireland actual system generation · MW'),
             'energy_ni_wind':(lambda:read('wind'),900,1800,ATTRIBUTION+' · Northern Ireland actual wind output · MW')}

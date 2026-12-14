@@ -12,6 +12,23 @@ class NITests(unittest.TestCase):
         self.assertEqual(rows[0]['unit'],'MW')
         with self.assertRaises(ValueError):parse({'Rows':[a,{**a,'value':1500}]},'demand',num,now)
         with self.assertRaises(ValueError):parse({'Rows':[a]},'demand',num,now+dt.timedelta(hours=2))
+    def test_current_dashboard_schema(self):
+        now=dt.datetime(2026,12,14,13,8,tzinfo=UTC)
+        rows=[{'EffectiveTime':'14-Dec-2026 12:45:00','FieldName':'SYSTEM_DEMAND','Region':'NI','Value':1115},{'EffectiveTime':'14-Dec-2026 13:00:00','FieldName':'SYSTEM_DEMAND','Region':'NI','Value':1102},{'EffectiveTime':'14-Dec-2026 23:45:00','FieldName':'SYSTEM_DEMAND','Region':'NI','Value':None}]
+        out=parse({'Rows':rows},'demand',num,now);self.assertEqual([r['value'] for r in out],[1115,1102]);self.assertEqual(out[-1]['time'],'2026-12-14T13:00:00+00:00')
+        gen=parse({'Rows':[{'EffectiveTime':'14-Dec-2026 13:00:00','FieldName':'GEN_EXP','Region':'NI','Value':1136}]},'generation',num,now)
+        self.assertEqual(gen[0]['value'],1136)
+        with self.assertRaises(ValueError):parse({'error':'Upstream unavailable'},'wind',num,now)
+        with self.assertRaises(ValueError):parse({'Rows':rows},'generation',num,now)
+    def test_feed_urls_use_current_dashboard(self):
+        from ni_grid import create_feeds
+        seen=[]
+        feeds=create_feeds(lambda u:seen.append(u) or {'Rows':[]},num)
+        self.assertEqual(set(feeds),{'energy_ni_demand','energy_ni_generation','energy_ni_wind'})
+        for k in feeds:
+            with self.assertRaises(ValueError):feeds[k][0]()
+        self.assertTrue(all(u.startswith('https://www.smartgriddashboard.com/api/chart/?region=NI&') for u in seen))
+        self.assertTrue(any('areas=generationactual' in u for u in seen))
     def test_wind_and_clock_change(self):
         now=dt.datetime(2026,7,14,10,15,tzinfo=UTC)
         a={'Region':'NI','FieldName':'WIND_ACTUAL','Effective_Date':'14-Jul-2026 11:00','Value':700}

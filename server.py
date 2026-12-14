@@ -354,7 +354,7 @@ from waze_traffic import create_feed as create_waze_feed
 FEEDS.update(create_waze_feed(js,iso,num,txt,point))
 from ni_grid import create_feeds as create_ni_feeds
 FEEDS.update(create_ni_feeds(js,num))
-SOURCE_MAX_AGE.update({'energy_ni_demand':60,'energy_ni_wind':60})
+SOURCE_MAX_AGE.update({'energy_ni_demand':60,'energy_ni_generation':60,'energy_ni_wind':60})
 from met_forecast import load as load_met_forecast, fresh as met_fresh
 FEEDS['weather_met']=(lambda:load_met_forecast(iso,num),1800,5400,'Forecast data from MET Norway · CC BY 4.0 · four capital-city samples, not observations')
 from scottish_roadworks import load as load_srwr
