@@ -53,6 +53,18 @@ Evidence: probe batches 1–2 (NRW warnings page URL 404, SEPA updates redirect 
 
 No code changes: the category is geographically complete for all four nations. Remaining caveat (small offshore events below detection) is a physical monitoring limit, already stated on screen ("detection limits apply").
 
+### Category 5 — Air quality (PR: Coverage Completion — Air Quality) — review closed, shared code in Weather PR
+
+| Ref | Geographical area | Required data | Existing provider | Actual coverage | Gap identified | Proposed solution | Status |
+|---|---|---|---|---|---|---|---|
+| CC-A01 | All nine English regions | Air quality (labelled European AQI model, PM2.5, PM10, NO2, O3) | CAMS via Open-Meteo, sampled sites | Before: East Midlands and South East had no sample | Two regions unsampled | Same `SITES` list as Weather: Nottingham, Brighton added (CC-W02) | IMPLEMENTED (live 37/37 on #18 head, run 49293011363) |
+| CC-A02 | Wales — mid (Powys) and north-east (Wrexham/Deeside) | As above | As above | Coastal samples only | Two areas unsampled | Llandrindod Wells, Wrexham (CC-W03) | IMPLEMENTED |
+| CC-A03 | Scotland — Dumfries & Galloway/Borders, Tayside, Orkney | As above | As above | Not sampled | Three areas unsampled | Dumfries, Dundee, Kirkwall (CC-W04) | IMPLEMENTED |
+| CC-A04 | Northern Ireland — six counties | As above | 8 NI sites (#17) | 8/8 | None | — | COVERED |
+| CC-A05 | Whole UK (AURN ~225 sites; DAERA NI network; Welsh and Scottish networks) | Measured pollutant concentrations / UK DAQI | None | Model only, clearly labelled "not UK DAQI" | Measured data type, not a geographic gap. Owner direction: labelled model meets launch need. Defra SOS timed out, NI SOS timed out, NI KMZ 404 in earlier probes | UK-AIR / DAERA official services; Defra and DAERA contacts | DEFERRED — POST-LAUNCH ENHANCEMENT (KL-03/KL-07, NI-09) |
+
+No duplicate air source added. Measured and modelled remain separately labelled; the scene already states "Model estimates, not UK DAQI".
+
 ## Live work register — update 14 December 2026 (V3.5 Northern Ireland parity pass)
 
 This table is the current operational backlog; the historical coverage matrix below is the V3.0 baseline, not a claim that open PRs are deployed. Agents: select one item, note the branch/PR and date here before duplicating work, and update the row with commit, live sample, CI, deployment and remaining limitations. Status sequence: OPEN → IN DEVELOPMENT → PR/TESTING → MERGED → LIVE VERIFIED; BLOCKED is a separate state with explicit next action. Never mark complete on fixture evidence alone. Keep owner signup actions in the companion checklist.
