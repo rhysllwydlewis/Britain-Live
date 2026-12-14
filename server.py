@@ -352,6 +352,9 @@ FEEDS.update(create_extensions(js,fetch,rss,iso,num,txt,point))
 from coverage_registry import build as build_coverage
 from waze_traffic import create_feed as create_waze_feed
 FEEDS.update(create_waze_feed(js,iso,num,txt,point))
+from ni_grid import create_feeds as create_ni_feeds
+FEEDS.update(create_ni_feeds(js,num))
+SOURCE_MAX_AGE.update({'energy_ni_demand':60,'energy_ni_wind':60})
 
 if os.getenv('ENABLE_RAINVIEWER','1')=='1':
     FEEDS['radar']=(radar,600,1800,'Weather data by RainViewer · https://www.rainviewer.com/ · past radar frames')
