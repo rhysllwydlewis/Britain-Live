@@ -13,7 +13,7 @@ for i,r in enumerate(weather):
  r['daily']=[dict(date=(dt.date.today()+dt.timedelta(days=j)).isoformat(),min=4+i%3,max=10+i%4+j,rain=i%4+j,wind=20+i%8,code=61) for j in range(3)]
 grid=[dict(id=n,name=n,lat=lat,lon=lon,time=now,wind=18+lat%5,direction=245+lat%15,rain=rain(lat,lon),cloud=min(100,40+rain(lat,lon)*24)) for n,lat,lon in server.GRID]
 rows={'weather':weather,'weather_grid':grid,'air':[dict(x,index=22+i%20,pm25=6+i%8,pm10=12+i%10,no2=18+i%15,ozone=37+i%20) for i,x in enumerate(weather)],'flood':[dict(id=str(i),name=n+' river area',lat=lat,lon=lon,time=now,severity=i%3+1,detail='Flood alert' if i%3==2 else 'Flood warning') for i,(n,lat,lon) in enumerate([site for site in server.SITES if site[0] in {'London','Manchester','Birmingham','Leeds','Newcastle','Bristol','Plymouth'}])],'quake':[dict(id='q',name='Example earthquake',lat=56.7,lon=-4,time=now,magnitude=2.1)],'sewage':[dict(id=str(i),name='Example watercourse '+str(i),lat=51.5+i*.03,lon=-.4,time=now,status=i%2) for i in range(8)]}
-for i,r in enumerate(rows['sewage']):r['company']=list(server.OVERFLOW_PROVIDERS)[i%len(server.OVERFLOW_PROVIDERS)];r['detail']=r['company']
+rows['sewage']=[dict(id='test-overflow-'+str(i),name='TEST — '+name+' watercourse',lat=51.5+i*.03,lon=-3.2,time=None if name=='Welsh Water' else now,publicationTime=now if name=='Welsh Water' else None,updated=now,status=1,company=name,detail=name) for i,name in enumerate(server.OVERFLOW_PROVIDERS)]
 for k,r in rows.items():data['feeds'][k]={'rows':r,'status':'available','count':len(r),'source':server.FEEDS[k][3],'fetchedAt':now,'history':[{'value':(server.history_value(k,r) or 0)+({'weather':2.8,'air':4,'flood':1,'quake':1,'sewage':2}.get(k,1))*((11-i)/11)*math.sin(i*.6+len(k)) if k in ('weather','air') else max(0,round((server.history_value(k,r) or 0)+({'flood':2,'quake':1,'sewage':3}.get(k,1))*((11-i)/11)*math.sin(i*.5+len(k)))),'time':(dt.datetime.now(dt.timezone.utc)-dt.timedelta(minutes=(11-i)*15)).isoformat()} for i in range(12)]}
 data['feeds']['sewage']['configuredProviders']=list(server.OVERFLOW_PROVIDERS)
 data['feeds']['sewage']['coverage']={n:{'status':'available','monitors':1,'active':sum(r['status']==1 and r['company']==n for r in rows['sewage'])} for n in server.OVERFLOW_PROVIDERS}
@@ -150,6 +150,26 @@ with sync_playwright() as p:
  assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2')
  assert page.locator('.energy-coverage-note').is_visible()
  page.screenshot(path=str(out/'energy-outages-crowded.png'))
+ # Exercise the actual evidence display, not just the previous single-source fixture.
+ page.evaluate("""() => {
+  const f=data.feeds.powercuts;
+  f.coverage['National Grid Electricity Distribution']={status:'available',customers:1500,incidents:1,reconciliation:{availableSources:2,matched:1,singleSource:0,conflicting:0,withheld:1,planned:1}};
+  f.rows[0].company='National Grid Electricity Distribution';f.rows[0].planned=true;
+  render();
+ }""")
+ assert '2 feeds' in page.locator('#detail').inner_text()
+ assert '1 withheld' in page.locator('#detail').inner_text()
+ assert '(planned)' in page.locator('#detail').inner_text()
+ assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2')
+ page.screenshot(path=str(out/'energy-reconciliation.png'))
+ page.evaluate("""() => {
+  data.feeds.powercuts.coverage['National Grid Electricity Distribution'].status='stale';render();
+ }""")
+ assert '2 feeds' not in page.locator('#detail').inner_text()
+ page.evaluate("""() => {
+  delete data.feeds.powercuts.coverage['National Grid Electricity Distribution'];
+  data.feeds.powercuts.rows[0].company='Northern Powergrid';delete data.feeds.powercuts.rows[0].planned;render();
+ }""")
  # Stale rows can remain in an API response for diagnostics, but never on the map.
  page.evaluate('data.feeds.powercuts.status="stale";render()')
  assert 'Data unavailable' in page.locator('#legend .energy-outage-key').inner_text()
