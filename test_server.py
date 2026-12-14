@@ -90,7 +90,7 @@ class Tests(unittest.TestCase):
   raw=[{'current':{'time':fresh,'temperature_2m':8,'precipitation':-5,'wind_speed_10m':True,'wind_direction_10m':400}} for _ in server.SITES]
   raw[0]['current']['time']=past
   with mock.patch.object(server,'js',return_value=raw):
-   r=server.weather();self.assertEqual(len(r),23);self.assertIsNone(r[0]['rain']);self.assertIsNone(r[0]['wind']);self.assertIsNone(r[0]['direction'])
+   r=server.weather();self.assertEqual(len(r),len(server.SITES)-1);self.assertIsNone(r[0]['rain']);self.assertIsNone(r[0]['wind']);self.assertIsNone(r[0]['direction'])
   self.assertIsNone(server.num(True));self.assertIsNone(server.iso(True))
  def test_model_snapshot_does_not_keep_expired_sites(self):
   import datetime as dt
