@@ -234,4 +234,25 @@ class Tests(unittest.TestCase):
   self.assertIsNone(feed['count'])
   self.assertFalse(server.EVENT)
 
+ def test_welsh_water_public_map_status_freshness_and_pagination(self):
+  import datetime as dt
+  at=dt.datetime.now(server.UTC)
+  stamp=lambda hours:int((at+dt.timedelta(hours=hours)).timestamp()*1000)
+  def feature(i,status,edit):
+   return {'attributes':{'objectid':i,'asset_name':'Asset '+str(i),'asset_location':'SN'+str(i),'status':status,'EditDate':edit,'start_date_time_discharge':'2026-12-14T07:30:00'},'geometry':{'x':-3.2,'y':51.5}}
+  a=feature(1,'Overflow Operating',stamp(-.1));b=feature(2,'Under Investigation',stamp(-.1));c=feature(3,'Overflow Not Operating (Has in the last 24 hours)',stamp(-.1));d=feature(4,'Overflow Operating',stamp(-4))
+  page=lambda rows,more:{'spatialReference':{'wkid':4326},'features':rows,'exceededTransferLimit':more}
+  with mock.patch.object(server,'js',side_effect=[{'count':4},page([a,b],True),page([c,d],False)]):
+   result=server.overflow_company('Welsh Water','https://example.invalid')
+  self.assertEqual([x['status'] for x in result],[1,None,0,None])
+  self.assertEqual(result[0]['lat'],51.5);self.assertEqual(result[0]['lon'],-3.2)
+  self.assertIsNone(result[0]['time']);self.assertEqual(result[0]['publicationTime'],result[0]['updated'])
+  self.assertEqual(result[0]['id'],'Welsh Water:SN1:Asset 1')
+  with mock.patch.object(server,'js',side_effect=[{'count':2},page([a],False)]),self.assertRaises(ValueError):
+   server.overflow_company('Welsh Water','https://example.invalid')
+  with mock.patch.object(server,'js',side_effect=[{'count':1},page([d],False)]),self.assertRaises(ValueError):
+   server.overflow_company('Welsh Water','https://example.invalid')
+  with mock.patch.object(server,'js',side_effect=[{'count':1},page([feature(1,'Unknown status',stamp(0))],False)]),self.assertRaises(ValueError):
+   server.overflow_company('Welsh Water','https://example.invalid')
+
 if __name__=='__main__':unittest.main()
