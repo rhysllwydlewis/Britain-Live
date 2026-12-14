@@ -158,33 +158,38 @@ def create_feeds(js,iso,num,txt,point):
             rank=(updated or '',2 if closed or n==0 else 1 if off else 0,n if off else 0)
             old=groups.get(i)
             if old is not None and rank<=old[0]:continue
-            item=None
+            item=None;resolution=None
+            # Only explicit UKPN restoration timestamps certify restoration.
+            if name=='UK Power Networks' and closed and status!='cancelled':
+                restored=iso(x.get('date_of_restoration'))
+                if t and restored and restored>=t and fresh(restored,120):resolution={'id':name+':'+i,'time':t,'company':name,'resolvedAt':restored,'resolution':'Supply restored'}
             if off:
                 if not t or not updated or n!=int(n):raise ValueError('Malformed active outage')
                 if dt.datetime.fromisoformat(t)<=now+dt.timedelta(seconds=120):
                     coord=point(p.get('lat'),p.get('lon')) if isinstance(p,dict) else {}
                     item={'id':name+':'+i,'name':area or name,'company':name,'customers':int(n),'time':t,'updated':updated,'etr':etr,'detail':name}
                     if coord:item.update(lat=round(coord['lat'],2),lon=round(coord['lon'],2))
-            groups[i]=(rank,item)
+            groups[i]=(rank,item,resolution)
         if raw and not recognised:raise ValueError('Unrecognised outage response schema')
-        out=[item for _,item in groups.values() if item is not None]
+        out=[item for _,item,_ in groups.values() if item is not None]
+        resolutions=[record for _,_,record in groups.values() if record is not None]
         if any(not fresh(x['updated'],OUTAGE_MAX_AGE) for x in out):
             raise ValueError('Active outage records overdue')
-        return out
+        return out,resolutions
     def outages():
         def provider(name,base):
             try:
-                raw,stamp=ods(base);rr=normalize_outages(name,raw,stamp)
-                return name,rr,{'status':'available','customers':sum(x['customers'] for x in rr),'incidents':len(rr),'updated':stamp}
+                raw,stamp=ods(base);rr,resolutions=normalize_outages(name,raw,stamp)
+                return name,rr,resolutions,{'status':'available','customers':sum(x['customers'] for x in rr),'incidents':len(rr),'updated':stamp}
             except Exception as exc:
                 print(name,'power-cut feed:',str(exc)[:160],flush=True)
-                return name,[],{'status':'unavailable','customers':None,'incidents':None}
-        out=[];coverage={}
+                return name,[],[],{'status':'unavailable','customers':None,'incidents':None}
+        out=[];coverage={};resolutions=[]
         with ThreadPoolExecutor(max_workers=len(OPERATORS)) as pool:
             results=pool.map(provider,OPERATORS,(UKPN,NPG))
-            for name,rr,info in results:out.extend(rr);coverage[name]=info
+            for name,rr,closed,info in results:out.extend(rr);resolutions.extend(closed);coverage[name]=info
         if not any(x['status']=='available' for x in coverage.values()):raise ValueError('No outage operators reporting')
-        return {'rows':sorted(out,key=lambda x:(-x['customers'],x['id'])),'coverage':coverage}
+        return {'rows':sorted(out,key=lambda x:(-x['customers'],x['id'])),'coverage':coverage,'resolutions':resolutions}
     elex='Contains BMRS data © Elexon Limited copyright and database right '+str(dt.datetime.now(UTC).year)
     ci='Carbon Intensity API (NESO and partners) · CC BY 4.0'
     return {'energy_demand':(demand,300,1200,elex),'energy_generation':(generation,300,900,elex),'energy_frequency':(frequency,60,300,elex),'energy_forecast':(forecast,900,3600,elex),'energy_price':(price,600,1800,elex),'energy_notices':(notices,300,900,elex),'energy_carbon':(carbon,600,1800,ci),'energy_mix':(mix,600,1800,ci),'energy_regions':(regions,600,1800,ci),'powercuts':(outages,300,900,'UK Power Networks · CC BY 4.0; Northern Powergrid · Open Data Licence v1.0')}

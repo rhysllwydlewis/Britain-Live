@@ -156,4 +156,40 @@ class Tests(unittest.TestCase):
   server.store('flood',[]);server.STATE['flood']['error']='offline'
   self.assertIsNone(server.snapshot()['feeds']['flood']['count'])
 
+ def test_explicit_withdrawal_only(self):
+  import datetime as dt
+  start=(dt.datetime.now(server.UTC)-dt.timedelta(minutes=10)).isoformat()
+  r={'id':'warn','severity':2,'name':'River','lat':52,'lon':-3,'time':start}
+  server.store('flood',[r]);server.store('flood',[])
+  self.assertFalse(server.EVENT)
+  server.store('flood',[r]);stamp=server.now()
+  closed={'rows':[],'resolutions':[{'id':'warn','resolvedAt':stamp,'resolution':'Warning withdrawn'}]}
+  server.store('flood',closed)
+  self.assertEqual(server.EVENT[-1]['incidentKind'],'resolved')
+  server.store('flood',closed);self.assertEqual(len(server.EVENT),1)
+  self.assertEqual(len(server.snapshot()['feeds']['flood']['resolutions']),1)
+  server.STATE['flood']['error']='offline'
+  self.assertEqual(server.snapshot()['feeds']['flood']['resolutions'],[])
+ def test_significant_power_update(self):
+  name='UK Power Networks';stamp=server.now()
+  r={'id':'cut','company':name,'name':'Example','customers':200,'time':stamp,'updated':stamp,'lat':52,'lon':-1}
+  cov={name:{'status':'available','updated':stamp,'customers':200,'incidents':1}}
+  server.store('powercuts',{'rows':[r],'coverage':cov})
+  server.store('powercuts',{'rows':[{**r,'customers':210}],'coverage':cov})
+  self.assertFalse(server.EVENT)
+  server.store('powercuts',{'rows':[{**r,'customers':410}],'coverage':cov})
+  self.assertEqual(server.EVENT[-1]['incidentKind'],'update')
+  server.store('powercuts',{'rows':[],'coverage':cov})
+  self.assertEqual(len(server.EVENT),1)
+ def test_explicit_monitor_stop_not_unknown(self):
+  import datetime as dt
+  start=(dt.datetime.now(server.UTC)-dt.timedelta(minutes=10)).isoformat();stamp=server.now();name='Thames Water'
+  r={'id':'monitor','company':name,'name':'River','status':1,'time':start,'updated':stamp,'lat':52,'lon':-1}
+  cov={name:{'status':'available','updated':stamp,'monitors':1,'active':1}}
+  server.store('sewage',{'rows':[r],'coverage':cov})
+  server.store('sewage',{'rows':[{**r,'status':None}],'coverage':cov});self.assertFalse(server.EVENT)
+  server.store('sewage',{'rows':[r],'coverage':cov})
+  server.store('sewage',{'rows':[{**r,'status':0,'time':stamp}],'coverage':cov})
+  self.assertEqual(server.EVENT[-1]['incidentKind'],'resolved')
+
 if __name__=='__main__':unittest.main()

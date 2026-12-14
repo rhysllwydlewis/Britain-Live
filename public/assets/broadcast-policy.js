@@ -4,13 +4,17 @@ const BroadcastPolicy=(()=>{
  const scenes=Object.freeze(['overview','weather','flood','quake','air','sewage','energy','outlook','coastal','traffic']);
  const maxCategories=10;
  if(scenes.length>maxCategories||new Set(scenes).size!==scenes.length)throw Error('Invalid broadcast categories');
- const major=e=>!!e&&(e.topic==='flood'&&e.severity===1||e.topic==='quake'&&Number.isFinite(e.magnitude)&&e.magnitude>=4||e.topic==='powercuts'&&Number.isFinite(e.customers)&&e.customers>=5000);
+ const major=e=>!!e&&e.incidentKind!=='resolved'&&(e.topic==='flood'&&e.severity===1||e.topic==='quake'&&Number.isFinite(e.magnitude)&&e.magnitude>=4||e.topic==='powercuts'&&Number.isFinite(e.customers)&&e.customers>=5000);
  const eligible=(topic,r)=>!!r&&Number.isFinite(r.lat)&&Number.isFinite(r.lon)&&(topic==='flood'?[1,2].includes(r.severity):topic==='quake'?Number.isFinite(r.magnitude)&&r.magnitude>=1.5:topic==='powercuts'?Number.isFinite(r.customers)&&r.customers>=100:topic==='sewage'?r.status===1:false);
  const ageValid=(e,now)=>{const age=now-Date.parse(e?.detectedAt);return Number.isFinite(age)&&age>=-60000&&age<600000;};
- function rank(e){return major(e)?100:e.topic==='flood'?40:e.topic==='quake'?30:e.topic==='powercuts'?20:10;}
+ function rank(e){return e.incidentKind==='resolved'?5:major(e)?100:e.topic==='flood'?40:e.topic==='quake'?30:e.topic==='powercuts'?20:10;}
  function compare(a,b){return rank(b)-rank(a)||(a.topic==='powercuts'&&b.topic==='powercuts'?b.customers-a.customers:0)||(a.topic==='quake'&&b.topic==='quake'?b.magnitude-a.magnitude:0)||Date.parse(a.detectedAt)-Date.parse(b.detectedAt)||String(a.eventId).localeCompare(String(b.eventId));}
  function refresh(e,feed,now=Date.now(),queued=true){
   if(!e||typeof e.id!=='string'||!['flood','quake','sewage','powercuts'].includes(e.topic)||!feed||feed.status!=='available'||queued&&!ageValid(e,now))return null;
+  if(e.incidentKind==='resolved'){
+   const r=(feed.resolutions||[]).find(r=>r.id===e.id&&r.time===e.time&&r.resolvedAt===e.resolvedAt);
+   return r&&Number.isFinite(r.lat)&&Number.isFinite(r.lon)?{...e,...r,incidentKind:'resolved'}:null;
+  }
   const r=(feed.rows||[]).find(r=>r.id===e.id&&r.time===e.time);
   return eligible(e.topic,r)?{...e,...r,topic:e.topic,eventId:e.eventId,detectedAt:e.detectedAt}:null;
  }
@@ -28,8 +32,11 @@ const BroadcastPolicy=(()=>{
   return 30000;
  }
  function progress(elapsed,duration){return Number.isFinite(elapsed)&&Number.isFinite(duration)&&duration>0?Math.max(0,Math.min(1,elapsed/duration)):0;}
+ function incidentKind(e){return e?.incidentKind==='resolved'?'resolved':major(e)?'major':e?.incidentKind==='update'||e?.escalated?'update':'new';}
+ function incidentLabel(e){return ({new:'NEW INCIDENT',update:'INCIDENT UPDATE',resolved:'INCIDENT RESOLVED',major:'MAJOR INCIDENT'})[incidentKind(e)];}
  function incidentHeadline(e){
   const name=String(e?.name??'').trim().replace(/\s+/g,' ');
+  if(e?.incidentKind==='resolved')return (e.resolution||'Incident resolved')+(name?' — '+name:'');
   switch(e?.topic){
    case 'powercuts':
     if(!name||name===e.company)return 'Power cut reported'+(e.company?' by '+e.company:'');
@@ -53,6 +60,6 @@ const BroadcastPolicy=(()=>{
   // A major report may override an operator hold, never another report or the gap.
   return urgent||(!held?queue[0]||null:null);
  }
- return {scenes,maxCategories,major,eligible,refresh,ordered,duration,select,incidentGapMs,progress,incidentHeadline};
+ return {scenes,maxCategories,major,eligible,refresh,ordered,duration,select,incidentGapMs,progress,incidentHeadline,incidentKind,incidentLabel};
 })();
 if(typeof module!=='undefined')module.exports=BroadcastPolicy;

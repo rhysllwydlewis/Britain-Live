@@ -146,10 +146,10 @@ def radar():
 def weather():return model()
 def weather_grid():return model(grid=True)
 
-def floods():
+def floods(include_resolutions=False):
     data=js(EA+'id/floods'); items=data.get('items')
     if not isinstance(items,list): raise ValueError('Missing flood warnings array')
-    out=[]; recognised=0; attempts=0; current={}
+    out=[]; resolutions=[]; recognised=0; attempts=0; current={}
     # Reconcile warning updates before dropping withdrawn notices.
     for r in items:
         if not isinstance(r,dict):continue
@@ -164,7 +164,10 @@ def floods():
     # Prioritise warning geometry rather than spending the bounded request budget on alerts.
     for _,r in sorted(current.values(),key=lambda pair:num(pair[1].get('severityLevel'))):
         severity=num(r.get('severityLevel'))
-        if severity==4:continue
+        if severity==4:
+            stamp=iso(r.get('timeSeverityChanged'))
+            if stamp and timestamp_current(stamp,7200):resolutions.append({'id':str(r.get('id') or r.get('@id') or r.get('floodAreaID')),'resolvedAt':stamp,'resolution':'Warning withdrawn'})
+            continue
         area=r.get('floodArea') or {}; area=area if isinstance(area,dict) else {}
         p=point(area.get('lat'),area.get('long'))
         # The official warning references a separate polygon; use its bounding centre only if supplied.
@@ -189,7 +192,8 @@ def floods():
     for row in out:
         old=unique.get(row['id'])
         if old is None or (row.get('time') or '',-row['severity'])>(old.get('time') or '',-old['severity']):unique[row['id']]=row
-    return sorted(unique.values(),key=lambda x:(x['severity'],x['id']))
+    rows=sorted(unique.values(),key=lambda x:(x['severity'],x['id']))
+    return {'rows':rows,'resolutions':resolutions} if include_resolutions else rows
 
 def quake_name(title):
     # BGS titles sometimes include provider prefix, magnitude and a long date.
@@ -301,7 +305,7 @@ def overflow():
     if not any(v['status']=='available' for v in coverage.values()):raise ValueError('All overflow providers unavailable')
     return {'rows':sorted(rows,key=lambda r:r['id']),'coverage':coverage}
 
-FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(floods,300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream (CC BY 4.0) and Scottish Water public NRT API • indicative EDM • reporting regions only')}
+FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(lambda: floods(include_resolutions=True),300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream (CC BY 4.0) and Scottish Water public NRT API • indicative EDM • reporting regions only')}
 
 from energy import create_feeds, source_fresh, SOURCE_MAX_AGE, OUTAGE_MAX_AGE, OPERATORS
 FEEDS.update(create_feeds(js,iso,num,txt,point))
@@ -348,30 +352,82 @@ def major_report(k,r):
             or k=='quake' and (r.get('magnitude') or 0)>=4
             or k=='powercuts' and (r.get('customers') or 0)>=5000)
 
+def material_update(k,old,new):
+    if k=='flood':return old.get('severity')!=new.get('severity')
+    if k=='quake':return abs((new.get('magnitude') or 0)-(old.get('magnitude') or 0))>=.5
+    if k=='powercuts':
+        a,b=old.get('customers',0),new.get('customers',0)
+        if abs(a-b)>=max(100,a*.25):return True
+        x,y=old.get('etr'),new.get('etr')
+        if x and y:return abs((dt.datetime.fromisoformat(x)-dt.datetime.fromisoformat(y)).total_seconds())>=3600
+    return False
+
+def incident_identity(k,r):
+    return str(r['id']) if k in ('flood','quake') else str(r['id'])+':'+str(r.get('time'))
+
+def reporting_provider(k,r,coverage):
+    if k not in ('sewage','powercuts'):return True
+    v=(coverage or {}).get(r.get('company'),{})
+    return v.get('status')=='available' and (source_fresh(v.get('updated'),OUTAGE_MAX_AGE) if k=='powercuts' else timestamp_current(r.get('updated'),OVERFLOW_MAX_AGE))
+
+def confirmed_resolutions(k,rows,explicit,previous,coverage,baseline):
+    # Retain only explicit source evidence matched to a previously known report.
+    if k not in ('flood','sewage','powercuts'):return []
+    prior={r['id']:r for r in previous.get('resolutions',[])}
+    if baseline:
+        prior.update({r['id']:r for r in event_candidates(k,previous.get('rows') or []) if reporting_provider(k,r,previous.get('coverage'))})
+    if k=='sewage':
+        explicit=[{**r,'resolvedAt':r.get('time'),'resolution':'Monitor indicates overflow stopped'} for r in rows if r.get('status')==0]
+    active_ids={r['id'] for r in rows if k!='sewage' or r.get('status')==1}
+    out=[]
+    for evidence in explicit:
+        old=prior.get(evidence.get('id'));stamp=evidence.get('resolvedAt')
+        if not old or evidence['id'] in active_ids or not timestamp_current(stamp,7200,future=60) or not old.get('time') or stamp<=old['time']:continue
+        if k=='powercuts' and evidence.get('time')!=old['time']:continue
+        if k=='sewage' and not reporting_provider(k,evidence,coverage):continue
+        if k=='powercuts' and not reporting_provider(k,old,coverage):continue
+        if old.get('resolvedAt') and old['resolvedAt']!=stamp:continue
+        if 'lat' not in old or 'lon' not in old:continue
+        out.append({**old,'resolvedAt':stamp,'resolution':evidence['resolution'],**({'updated':evidence['updated']} if k=='sewage' else {})})
+    return out
+
 def store(k,rows):
     coverage=rows.get('coverage') if isinstance(rows,dict) else None
+    explicit=rows.get('resolutions',[]) if isinstance(rows,dict) else []
     if isinstance(rows,dict): rows=rows['rows']
     with LOCK:
         previous=STATE.get(k,{}); old=SEEN.get(k); candidates=event_candidates(k,rows)
         token_for=lambda r:str(r['id'])+':'+str(r.get('time'))
         ids={token_for(r) for r in candidates}
-        # A major classification is announced at most once per incident lifetime.
-        # Baseline major incidents are recorded without replaying them at startup.
         majors={token_for(r)+':major' for r in candidates if major_report(k,r)}
-        if old is not None and not previous.get('error') and timestamp_current(previous.get('fetchedAt'),FEEDS[k][2]):
-            before={token_for(r):r for r in previous.get('rows') or []} if k in ('flood','quake','powercuts') else {}
+        baseline=old is not None and not previous.get('error') and timestamp_current(previous.get('fetchedAt'),FEEDS[k][2])
+        resolutions=confirmed_resolutions(k,rows,explicit,previous,coverage,baseline)
+        if baseline:
+            before={incident_identity(k,r):r for r in previous.get('rows') or []} if k in ('flood','quake','powercuts') else {}
             for r in candidates:
-                token=token_for(r)
-                escalation=token in before and not major_report(k,before[token]) and major_report(k,r) and token+':major' not in old
-                fresh_new=token not in old and is_recent_event(k,r)
-                baseline_ok=(not coverage or previous.get('coverage',{}).get(r.get('company'),{}).get('status')=='available') and (k!='powercuts' or source_fresh(previous.get('coverage',{}).get(r.get('company'),{}).get('updated'),OUTAGE_MAX_AGE))
-                if (fresh_new or escalation) and baseline_ok and r.get('time') and 'lat' in r and 'lon' in r:
-                    event_token=token+':major' if escalation else token
-                    EVENT.append(dict(r,topic=k,eventId=k+':'+event_token,detectedAt=now(),escalated=escalation))
+                token=token_for(r);prior=before.get(incident_identity(k,r))
+                eligible_before=prior is not None and bool(event_candidates(k,[prior]))
+                escalation=prior is not None and not major_report(k,prior) and major_report(k,r) and token+':major' not in old
+                fresh_new=token not in old and not eligible_before and is_recent_event(k,r)
+                recent_update=any(e.get('topic')==k and incident_identity(k,e)==incident_identity(k,r) and timestamp_current(e.get('detectedAt'),300) for e in EVENT)
+                updated=eligible_before and material_update(k,prior,r) and not recent_update
+                baseline_ok=(not coverage or previous.get('coverage',{}).get(r.get('company'),{}).get('status')=='available') and reporting_provider(k,r,coverage) and (k!='powercuts' or source_fresh(previous.get('coverage',{}).get(r.get('company'),{}).get('updated'),OUTAGE_MAX_AGE))
+                if (fresh_new or escalation or updated) and baseline_ok and r.get('time') and 'lat' in r and 'lon' in r:
+                    kind='major' if escalation or major_report(k,r) else 'update' if updated else 'new'
+                    stamp=now()
+                    event_token=token+':major' if escalation else token+':update:'+stamp if updated else token
+                    EVENT.append(dict(r,topic=k,eventId=k+':'+event_token,detectedAt=stamp,escalated=escalation,incidentKind=kind))
+            prior_closed={(r['id'],r['resolvedAt']) for r in previous.get('resolutions',[])}
+            for r in resolutions:
+                if (r['id'],r['resolvedAt']) not in prior_closed:
+                    token=token_for(r)+':resolved:'+r['resolvedAt']
+                    if token not in old:
+                        EVENT.append(dict(r,topic=k,eventId=k+':'+token,detectedAt=now(),incidentKind='resolved'))
+                        ids.add(token)
         SEEN[k]=ids | majors | (old or set())
         if len(SEEN[k])>15000:SEEN[k]=ids | majors | {e['eventId'].split(':',1)[1] for e in EVENT if e.get('topic')==k}
         del EVENT[:-50]
-        STATE[k]={'rows':rows,'fetchedAt':now(),'error':None,'source':FEEDS[k][3],**({'coverage':coverage} if coverage is not None else {})}
+        STATE[k]={'rows':rows,'fetchedAt':now(),'error':None,'source':FEEDS[k][3],**({'coverage':coverage} if coverage is not None else {}),**({'resolutions':resolutions} if k in ('flood','sewage','powercuts') else {})}
         if coverage is not None and {n for n,v in coverage.items() if v['status']=='available'} != {n for n,v in previous.get('coverage',{}).items() if v['status']=='available'}: HISTORY[k]=[]
         if k in MODEL_MAX_AGE and {r['id'] for r in rows}!={r['id'] for r in previous.get('rows') or []}:HISTORY[k]=[]
         h=HISTORY.setdefault(k,[]); h.append({'time':now(),'value':history_value(k,rows)}); del h[:-288]
@@ -506,6 +562,8 @@ def snapshot():
                 if reporting!={n for n,v in d.get('coverage',{}).items() if v.get('status')=='available'}:snapshot_history=[]
                 d={**d,'coverage':coverage,'rows':[r for r in d['rows'] if r.get('company') in reporting] if d.get('rows') is not None else None}
                 if status=='available' and not reporting:status='stale'
+            if k in ('flood','sewage','powercuts'):
+                d={**d,'resolutions':[r for r in d.get('resolutions',[]) if status=='available' and timestamp_current(r.get('resolvedAt'),7200) and reporting_provider(k,r,d.get('coverage'))]}
             result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':snapshot_history,'count':count(k,d['rows']) if status=='available' and d.get('rows') is not None else None}
         return {'generatedAt':now(),'feeds':result,'events':[e for e in EVENT if (at-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
 

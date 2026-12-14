@@ -30,3 +30,5 @@ assert.equal(p.incidentHeadline({topic:'powercuts',name:'Power cut in Cardiff'})
 assert.equal(p.incidentHeadline({topic:'quake',name:'North Wales',magnitude:2.4}),'Magnitude 2.4 earthquake — North Wales');
 assert.equal(p.incidentHeadline({topic:'flood',name:'River Severn',severity:1}),'Severe flood warning — River Severn');
 assert.equal(p.incidentHeadline({topic:'sewage',name:'River Taff'}),'Storm overflow reported — River Taff');
+
+assert.equal(p.incidentLabel({topic:'powercuts',customers:6000}),'MAJOR INCIDENT');assert.equal(p.incidentLabel({topic:'quake',magnitude:2,incidentKind:'update'}),'INCIDENT UPDATE');assert.equal(p.incidentLabel({topic:'powercuts',customers:6000,incidentKind:'resolved'}),'INCIDENT RESOLVED');
