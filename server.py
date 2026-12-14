@@ -355,6 +355,8 @@ FEEDS.update(create_waze_feed(js,iso,num,txt,point))
 from ni_grid import create_feeds as create_ni_feeds
 FEEDS.update(create_ni_feeds(js,num))
 SOURCE_MAX_AGE.update({'energy_ni_demand':60,'energy_ni_wind':60})
+from rainfall import load as load_rainfall
+FEEDS['rainfall_ea']=(lambda:load_rainfall(js,iso,num,txt,point),900,3600,'This uses Environment Agency rainfall data from the real-time data API (Beta) · OGL v3.0 · observed 15-minute totals')
 from seismic import BGS_INDUCED, create_emsc, evidence as seismic_evidence
 FEEDS.update({'quake_induced':(lambda:quakes(BGS_INDUCED),1800,7200,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now(UTC).year)+' · induced seismicity · OGL'),'quake_emsc':(create_emsc(fetch,iso,num,txt,point),1800,7200,'EMSC / SeismicPortal · CC BY 4.0 · regional reports M≥1.5')})
 
@@ -577,7 +579,7 @@ def snapshot():
             if status=='available' and k in MODEL_MAX_AGE:
                 d={**d,'rows':[r for r in d['rows'] or [] if timestamp_current(r.get('time'),MODEL_MAX_AGE[k],at)]}
                 if not d['rows']:status='stale'
-            if status=='available' and k in ('coastal','marine','scottish_levels','english_levels'):
+            if status=='available' and k in ('coastal','marine','scottish_levels','english_levels','rainfall_ea'):
                 d={**d,'rows':[r for r in d['rows'] or [] if timestamp_current(r.get('time'),7200,at)]}
                 if not d['rows']:status='stale'
             if status=='available' and k=='radar':
