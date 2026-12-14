@@ -9,6 +9,7 @@ on:
       - 'energy.py'
       - 'extensions.py'
       - 'coverage_registry.py'
+      - 'ni_grid.py'
       - 'waze_traffic.py'
       - 'operations.py'
   workflow_dispatch:
