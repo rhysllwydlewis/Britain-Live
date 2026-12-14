@@ -33,9 +33,9 @@ const Extras=(()=>{
    railBox(k,'MARINE COVERAGE','Feed status',states([['Tide gauges','coastal'],['Wave model','marine']])+'<div class="context-note">Gauge heights are not wave heights. Modelled waves are not buoy observations. Not for navigation.</div>');
   }
   const r=get(trafficMode(phase)),mapped=r.filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon));
-  return railBox(k,'REGIONAL NOTICES','Published reports','<div class="context-stat-grid">'+trafficSources.map(([label,key])=>mini(label,active(key)?fmt(get(key).length):'—','notices')).join('')+'</div>'+states(trafficSources))+
+  return railBox(k,'REGIONAL NOTICES','Published reports','<div class="context-states">'+trafficSources.map(([label,key])=>'<div><span>'+esc(label)+'</span><b class="'+(active(key)?'reporting':'not-reporting')+'">'+(active(key)?esc(fmt(get(key).length))+' notices':'Unavailable')+'</b></div>').join('')+'</div>')+
    railBox(k,'MAP COVERAGE',trafficLabel(trafficMode(phase)),'<div class="context-stat-grid">'+mini('Mapped',active(trafficMode(phase))?fmt(mapped.length):'—')+mini('Unmapped',active(trafficMode(phase))?fmt(r.length-mapped.length):'—')+'</div><p class="railnote">Only provider-supplied locations are plotted. Missing coordinates do not mean a road is clear.</p>')+
-   railBox(k,'NETWORK SCOPE','Selected networks',states([['England outside London',null],['Scotland',null]])+'<div class="context-note">Selected regional road networks only. Not an all-UK road or rail status.</div>');
+   railBox(k,'NETWORK SCOPE','Selected networks',states([['Rest of England',null],['Scotland',null]])+'<div class="context-note">Selected regional road networks only. Not an all-UK road or rail status.</div>');
  }
  function hasForecastSite(n,phase){return forecast(phase).some(x=>x.name===n);}
  function view(k,phase){
