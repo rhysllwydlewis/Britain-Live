@@ -75,7 +75,8 @@ def air_rss():
     return result
 def wavenet():
     d=server.js('https://data-api.cefas.co.uk/api/holdings/21682/recordsets')
-    return {'recordsets':d}
+    sample=server.js('https://data-api.cefas.co.uk/api/recordsets/12651/data?page=1&resultsPerPage=2')
+    return {'recordsets':[{'id':x.get('id'),'name':x.get('name'),'licence':x.get('licence')} for x in d],'sample':sample}
 def run(item):
     k,fn=item
     try:return k,fn()
