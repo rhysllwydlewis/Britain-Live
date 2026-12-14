@@ -21,6 +21,7 @@ data['feeds']['sewage']['coverage']={n:{'status':'available','monitors':1,'known
 # Labelled energy fixtures use the same normalized schema as production.
 def er(k,rr):data['feeds'][k]={'rows':rr,'status':'available','source':server.FEEDS[k][3],'fetchedAt':now,'history':[]}
 series=[{'id':str(i),'time':(dt.datetime.now(dt.timezone.utc)-dt.timedelta(minutes=(7-i)*30)).isoformat(),'value':30+i/2} for i in range(8)]
+er('quake_induced',[{'id':'induced-test','name':'TEST — induced seismicity','time':now,'lat':56.7,'lon':-4,'magnitude':2.1}]);er('quake_emsc',[{'id':'EMSC:test','name':'TEST — supplementary catalogue','time':now,'lat':56.7,'lon':-4,'magnitude':2.1,'authority':'BGS'}])
 er('coastal',[{'id':str(i),'name':n,'lat':lat,'lon':lon,'time':now,'value':v,'unit':'mAOD'} for i,(n,lat,lon,v) in enumerate([('Avonmouth',51.5,-2.7,2.4),('Plymouth',50.4,-4.1,-.6),('Liverpool',53.4,-3,1.9),('Dover',51.1,1.3,.8),('Aberdeen',57.1,-2.1,1.5),('Lerwick',60.1,-1.1,-.1),('Milford Haven',51.7,-5,1.4)])])
 er('marine',[{'id':'wave-'+str(i),'name':n,'lat':lat,'lon':lon,'time':now,'value':v,'period':8.5} for i,(n,lat,lon,v) in enumerate([('Irish Sea',53.7,-5.1,2.1),('Celtic Sea',50.7,-8.2,4.2),('North Channel',55.1,-5.7,1.2)])])
 er('scottish_levels',[{'id':'SEPA:1','name':'TEST — Scottish gauge','time':now,'value':.83,'quality':254,'unit':'m','lat':56.2,'lon':-4.2}])
@@ -114,6 +115,12 @@ with sync_playwright() as p:
  for k in ['overview','weather','flood','quake','air','sewage']:
   if k!='overview':page.evaluate(f'setScene("{k}")');page.wait_for_timeout(1600)
   fits=page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');print(page.evaluate("[...document.querySelectorAll('#detail,#source,.scene,.overview-grid,.overview-card,.citystrip')].map(e=>[e.className,e.id,e.getBoundingClientRect().top,e.getBoundingClientRect().bottom])"));print(k,page.locator('#title').inner_text(),fits);assert fits,k;print('rail sizes',page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>[e.querySelector('h2').textContent,e.scrollHeight,e.clientHeight,e.getBoundingClientRect().bottom])"));assert page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].every(e=>e.scrollHeight<=e.clientHeight+2 && e.getBoundingClientRect().bottom<=document.querySelector('main').getBoundingClientRect().bottom)"), 'left rail clipping';page.screenshot(path=str(out/(k+'.png')))
+ page.evaluate('setScene("quake")');wait_for(page,'!changing&&scene==="quake"')
+ assert 'Catalogue cross-check' in page.locator('#detail').inner_text()
+ assert 'EMSC' in page.locator('#source').inner_text()
+ assert page.evaluate('Object.keys(data.seismicEvidence.emscMatches).length===1 && rows("quake").length===1')
+ assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom<=document.querySelector("#source").getBoundingClientRect().top+2')
+ page.screenshot(path=str(out/'quake-cross-check.png'))
  # Overview coverage phase uses actual API registry and must fit the broadcast.
  page.evaluate('setScene("overview")');wait_for(page,'!changing&&scene==="overview"')
  page.evaluate('started=performance.now()-19000');wait_for(page,'weatherPhase===1 && !!document.querySelector(".coverage-matrix")')
