@@ -234,3 +234,29 @@ class EnergyTests(unittest.TestCase):
   self.assertEqual(a['coverage'][energy.OPERATORS[2]]['customers'],17)
   self.assertEqual(a['coverage'][energy.OPERATORS[2]]['reconciliation']['availableSources'],1)
   self.assertEqual(a['rows'][0]['sourceEvidence']['status'],'single_source')
+
+
+ def test_reconciliation_equal_instant_and_coordinate_integrity(self):
+  from reconciliation import reconcile
+  a={'id':'x','updated':'2026-12-14T10:00:00+00:00','state':'active','customers':10,'planned':False,'lat':51.5,'etr':None}
+  b={**a,'updated':'2026-12-14T11:00:00+01:00','customers':11,'lon':-3.2}
+  rows,withheld=reconcile({'A':[a],'B':[b]})
+  self.assertFalse(rows);self.assertEqual(len(withheld),1)
+  self.assertEqual([x['customers'] for x in withheld[0]['observations']],[10,11])
+  b.update(customers=10,updated='2026-12-14T09:59:00Z',lat=None,etr='2026-12-14T12:00:00Z')
+  rows,withheld=reconcile({'A':[a],'B':[b]})
+  self.assertNotIn('lat',rows[0]);self.assertNotIn('lon',rows[0]);self.assertIsNone(rows[0]['etr'])
+  with self.assertRaises(ValueError):reconcile({'A':[{**a,'updated':'2026-12-14T10:00:00'}]})
+
+ def test_reconciliation_recovered_source_is_not_a_new_incident(self):
+  company=energy.OPERATORS[2];stamp=server.now()
+  def provider(labels,withheld=()):
+   return {'status':'available','updated':stamp,'reconciliation':{'sources':{s:{'status':'available','updated':stamp} for s in labels},'withheldRecords':list(withheld)}}
+  old={'coverage':{company:provider(['A'])}}
+  row={'id':'NGED:test','company':company,'sourceEvidence':{'agreeingSources':['B']}}
+  self.assertFalse(server.reconciliation_alert_baseline(row,old))
+  row['sourceEvidence']['agreeingSources']=['A','B']
+  self.assertTrue(server.reconciliation_alert_baseline(row,old))
+  old={'coverage':{company:provider(['A'],[{'id':'NGED:test'}])}}
+  self.assertFalse(server.reconciliation_alert_baseline(row,old))
+  self.assertNotEqual(server.reconciled_source_set(old['coverage']),server.reconciled_source_set({company:provider(['A','B'])}))
