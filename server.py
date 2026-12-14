@@ -512,7 +512,7 @@ def snapshot():
             if status=='available' and k in MODEL_MAX_AGE:
                 d={**d,'rows':[r for r in d['rows'] or [] if timestamp_current(r.get('time'),MODEL_MAX_AGE[k],at)]}
                 if not d['rows']:status='stale'
-            if status=='available' and k in ('coastal','marine'):
+            if status=='available' and k in ('coastal','marine','scottish_levels'):
                 d={**d,'rows':[r for r in d['rows'] or [] if timestamp_current(r.get('time'),7200,at)]}
                 if not d['rows']:status='stale'
             if status=='available' and k=='radar':
