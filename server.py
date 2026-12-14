@@ -13,6 +13,7 @@ SCOTTISH_CACHE={'at':None,'rows':None}
 SCOTTISH_LOCK=threading.Lock()
 OVERFLOW_PROVIDERS={
  'Scottish Water':SCOTTISH_WATER,
+ 'Welsh Water':'https://services3.arcgis.com/KLNF7YxtENPLYVey/arcgis/rest/services/Spill_Prod__view/FeatureServer/0',
  'Thames Water':OVERFLOW,
  'Southern Water':'https://services-eu1.arcgis.com/6qJmARkS2dt2IjVA/arcgis/rest/services/SouthernWater_StormOverflowActivity_PROD_view/FeatureServer/0',
  'Wessex Water':'https://services.arcgis.com/3SZ6e0uCvPROr4mS/arcgis/rest/services/Wessex_Water_Storm_Overflow_Activity/FeatureServer/0',
@@ -259,8 +260,42 @@ def scottish_overflow(url):
         if not any(timestamp_current(r['updated'],OVERFLOW_MAX_AGE,at) for r in rows):raise ValueError('Scottish Water source overdue')
         return rows
 
+WELSH_STATUS={'Overflow Operating':1,'Overflow Not Operating':0,'Overflow Not Operating (Has in the last 24 hours)':0,'Under Investigation':None}
+def welsh_overflow(url):
+    # Public map publication timestamp is not an individual telemetry timestamp.
+    # Status is the operator's indicative map state, not a verified discharge.
+    fields='objectid,asset_name,asset_location,status,GlobalID,EditDate,start_date_time_discharge,stop_date_time_discharge,Receiving_Water'
+    out={};seen=set();offset=0;at=dt.datetime.now(UTC)
+    count_payload=js(url+'/query?'+u.urlencode({'where':'1=1','returnCountOnly':'true','f':'json'}))
+    expected=count_payload.get('count')
+    if type(expected) is not int or not 0<expected<=25000:raise ValueError('Invalid Welsh Water monitor count')
+    while True:
+        q=u.urlencode({'where':'1=1','outFields':fields,'returnGeometry':'true','outSR':4326,'orderByFields':'objectid','resultOffset':offset,'resultRecordCount':1000,'f':'json'})
+        d=js(url+'/query?'+q);rows=d.get('features')
+        if not isinstance(rows,list) or d.get('spatialReference',{}).get('wkid')!=4326:raise ValueError('Invalid Welsh Water feature response')
+        for f in rows:
+            a=f.get('attributes') or {};g=f.get('geometry') or {};oid=a.get('objectid')
+            name=txt(a.get('asset_name'));location=txt(a.get('asset_location'));raw=a.get('status')
+            if oid is None or oid in seen or not name or not location or raw not in WELSH_STATUS:raise ValueError('Unrecognised or duplicate Welsh Water record')
+            seen.add(oid)
+            # Asset name plus grid reference survives regenerated ArcGIS object IDs.
+            ident='Welsh Water:'+location+':'+name
+            if ident in out:raise ValueError('Duplicate Welsh Water asset identity')
+            updated=iso(a.get('EditDate'));status=WELSH_STATUS[raw]
+            # Source event strings have no timezone offset. Do not invent one:
+            # retain status but suppress automatic new/resolved event timing.
+            if not timestamp_current(updated,OVERFLOW_MAX_AGE,at):status=None
+            p=point(g.get('y'),g.get('x'))
+            out[ident]={**p,'id':ident,'name':name,'detail':'Welsh Water published map indication','company':'Welsh Water','status':status,'time':None,'updated':updated,'publicationTime':updated,'sourceStatus':raw}
+        if not d.get('exceededTransferLimit'):break
+        if not rows or offset+len(rows)>=expected:raise ValueError('Incomplete Welsh Water pagination')
+        offset+=len(rows)
+    if len(seen)!=expected or not any(timestamp_current(x['updated'],OVERFLOW_MAX_AGE,at) for x in out.values()):raise ValueError('Welsh Water snapshot incomplete or overdue')
+    return list(out.values())
+
 def overflow_company(company,url):
     if company=='Scottish Water':return scottish_overflow(url)
+    if company=='Welsh Water':return welsh_overflow(url)
     out=[]; offset=0; seen_oids=set()
     oid='ObjectId' if company in ('South West Water','Anglian Water') else 'OBJECTID'
     fields=oid+',Id,'+('company,status,statusStart,receivingWaterCourse,lastUpdated,latitude,longitude' if company=='South West Water' else 'Company,Status,StatusStart,ReceivingWaterCourse,LastUpdated,Latitude,Longitude')
@@ -306,7 +341,7 @@ def overflow():
     if not any(v['status']=='available' for v in coverage.values()):raise ValueError('All overflow providers unavailable')
     return {'rows':sorted(rows,key=lambda r:r['id']),'coverage':coverage}
 
-FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(lambda: floods(include_resolutions=True),300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream (CC BY 4.0) and Scottish Water public NRT API • indicative EDM • reporting regions only')}
+FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(lambda: floods(include_resolutions=True),300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream (CC BY 4.0) Scottish Water public NRT API and Dŵr Cymru Welsh Water public map • indicative EDM • reporting regions only')}
 
 from energy import create_feeds, source_fresh, SOURCE_MAX_AGE, OUTAGE_MAX_AGE, OPERATORS
 FEEDS.update(create_feeds(js,iso,num,txt,point,fetch=fetch))
