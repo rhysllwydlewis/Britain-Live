@@ -31,6 +31,10 @@ def probe(key,fn):
             result["coverage"]=response.get("coverage")
             if key in ("sewage","powercuts") and any(x["status"]!="available" for x in result["coverage"].values()):
                 result["status"]="partial"
+        if key in ("quake_emsc","quake_induced"):
+            times=sorted(r["time"] for r in rows if r.get("time"))
+            result["latestEvent"]=times[-1] if times else None
+            result["authorities"]={a:sum(r.get("authority")==a for r in rows) for a in sorted({r.get("authority") for r in rows if r.get("authority")})}
         if key=="weather":
             result["hourlyForecastRows"]=sum(bool(r.get("forecast")) for r in rows)
             result["dayNightValues"]=sum(x.get("isDay") in (0,1) for r in rows for x in r.get("forecast",[]))

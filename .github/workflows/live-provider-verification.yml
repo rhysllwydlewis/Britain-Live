@@ -5,11 +5,13 @@ on:
     paths:
       - '.github/workflows/live-provider-verification.yml'
       - 'checks/live_providers.py'
+      - 'checks/p0_access_probe.py'
       - 'server.py'
       - 'energy.py'
       - 'extensions.py'
       - 'coverage_registry.py'
       - 'ni_grid.py'
+      - 'seismic.py'
       - 'waze_traffic.py'
       - 'operations.py'
   workflow_dispatch:
@@ -32,6 +34,12 @@ jobs:
           mkdir -p evidence
           git rev-parse HEAD > evidence/commit.txt
           python checks/live_providers.py evidence/live-providers.json
+      - name: Check official NI alternative RSS link availability
+        if: always()
+        run: |
+          set -o pipefail
+          mkdir -p evidence
+          python checks/p0_access_probe.py | tee evidence/p0-access.json
       - name: Preserve provider evidence even on partial failure
         if: always()
         uses: actions/upload-artifact@v4
