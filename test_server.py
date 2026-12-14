@@ -234,4 +234,42 @@ class Tests(unittest.TestCase):
   self.assertIsNone(feed['count'])
   self.assertFalse(server.EVENT)
 
+ def test_welsh_water_public_map_status_freshness_and_pagination(self):
+  import datetime as dt
+  at=dt.datetime.now(server.UTC)
+  stamp=lambda hours:int((at+dt.timedelta(hours=hours)).timestamp()*1000)
+  def feature(i,status,edit):
+   return {'attributes':{'objectid':i,'asset_name':'Asset '+str(i),'asset_location':'SN'+str(i),'status':status,'EditDate':edit,'start_date_time_discharge':'2026-12-14T07:30:00'},'geometry':{'x':-3.2,'y':51.5}}
+  a=feature(1,'Overflow Operating',stamp(-.1));b=feature(2,'Under Investigation',stamp(-.1));c=feature(3,'Overflow Not Operating (Has in the last 24 hours)',stamp(-.1));d=feature(4,'Overflow Operating',stamp(-4))
+  page=lambda rows,more:{'spatialReference':{'wkid':4326},'features':rows,'exceededTransferLimit':more}
+  with mock.patch.object(server,'js',side_effect=[{'count':4},page([a,b],True),page([c,d],False)]):
+   result=server.overflow_company('Welsh Water','https://example.invalid')
+  self.assertEqual([x['status'] for x in result],[1,None,0,None])
+  self.assertEqual(result[0]['lat'],51.5);self.assertEqual(result[0]['lon'],-3.2)
+  self.assertIsNone(result[0]['time']);self.assertEqual(result[0]['publicationTime'],result[0]['updated'])
+  self.assertEqual(result[0]['id'],'Welsh Water:SN1:Asset 1')
+  with mock.patch.object(server,'js',side_effect=[{'count':2},page([a],False)]),self.assertRaises(ValueError):
+   server.overflow_company('Welsh Water','https://example.invalid')
+  with mock.patch.object(server,'js',side_effect=[{'count':1},page([d],False)]),self.assertRaises(ValueError):
+   server.overflow_company('Welsh Water','https://example.invalid')
+  with mock.patch.object(server,'js',side_effect=[{'count':1},page([feature(1,'Unknown status',stamp(0))],False)]),self.assertRaises(ValueError):
+   server.overflow_company('Welsh Water','https://example.invalid')
+
+
+ def test_partial_power_coverage_and_welsh_known_counts(self):
+  import datetime as dt
+  at=dt.datetime.now(server.UTC);stamp=at.isoformat();old=(at-dt.timedelta(hours=4)).isoformat()
+  self.assertFalse(server.provider_incomplete({'status':'available'}))
+  self.assertTrue(server.provider_incomplete({'status':'available','partial':True}))
+  self.assertTrue(server.provider_incomplete({'status':'available','reconciliation':{'withheld':2}}))
+  self.assertTrue(server.provider_incomplete({'status':'unavailable'}))
+  row={'id':'Welsh Water:test','name':'Gauge','company':'Welsh Water','status':1,'time':None,'updated':stamp}
+  rows=[row,{**row,'id':'old','updated':old},{**row,'id':'unknown','status':None}]
+  server.store('sewage',{'rows':rows,'coverage':{'Welsh Water':{'status':'available','updated':stamp,'monitors':3,'active':2}}})
+  f=server.snapshot()['feeds']['sewage']
+  self.assertEqual(f['coverage']['Welsh Water']['monitors'],3)
+  self.assertEqual(f['coverage']['Welsh Water']['known'],1)
+  self.assertEqual(f['coverage']['Welsh Water']['active'],1)
+  self.assertEqual(server.broadcast_snapshot({'feeds':{'sewage':f}})['feeds']['sewage']['monitorTotals'],{'monitors':3,'active':1,'stopped':0,'unknown':2})
+
 if __name__=='__main__':unittest.main()

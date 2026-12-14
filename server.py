@@ -13,6 +13,7 @@ SCOTTISH_CACHE={'at':None,'rows':None}
 SCOTTISH_LOCK=threading.Lock()
 OVERFLOW_PROVIDERS={
  'Scottish Water':SCOTTISH_WATER,
+ 'Welsh Water':'https://services3.arcgis.com/KLNF7YxtENPLYVey/arcgis/rest/services/Spill_Prod__view/FeatureServer/0',
  'Thames Water':OVERFLOW,
  'Southern Water':'https://services-eu1.arcgis.com/6qJmARkS2dt2IjVA/arcgis/rest/services/SouthernWater_StormOverflowActivity_PROD_view/FeatureServer/0',
  'Wessex Water':'https://services.arcgis.com/3SZ6e0uCvPROr4mS/arcgis/rest/services/Wessex_Water_Storm_Overflow_Activity/FeatureServer/0',
@@ -259,8 +260,42 @@ def scottish_overflow(url):
         if not any(timestamp_current(r['updated'],OVERFLOW_MAX_AGE,at) for r in rows):raise ValueError('Scottish Water source overdue')
         return rows
 
+WELSH_STATUS={'Overflow Operating':1,'Overflow Not Operating':0,'Overflow Not Operating (Has in the last 24 hours)':0,'Under Investigation':None}
+def welsh_overflow(url):
+    # Public map publication timestamp is not an individual telemetry timestamp.
+    # Status is the operator's indicative map state, not a verified discharge.
+    fields='objectid,asset_name,asset_location,status,GlobalID,EditDate,start_date_time_discharge,stop_date_time_discharge,Receiving_Water'
+    out={};seen=set();offset=0;at=dt.datetime.now(UTC)
+    count_payload=js(url+'/query?'+u.urlencode({'where':'1=1','returnCountOnly':'true','f':'json'}))
+    expected=count_payload.get('count')
+    if type(expected) is not int or not 0<expected<=25000:raise ValueError('Invalid Welsh Water monitor count')
+    while True:
+        q=u.urlencode({'where':'1=1','outFields':fields,'returnGeometry':'true','outSR':4326,'orderByFields':'objectid','resultOffset':offset,'resultRecordCount':1000,'f':'json'})
+        d=js(url+'/query?'+q);rows=d.get('features')
+        if not isinstance(rows,list) or d.get('spatialReference',{}).get('wkid')!=4326:raise ValueError('Invalid Welsh Water feature response')
+        for f in rows:
+            a=f.get('attributes') or {};g=f.get('geometry') or {};oid=a.get('objectid')
+            name=txt(a.get('asset_name'));location=txt(a.get('asset_location'));raw=a.get('status')
+            if oid is None or oid in seen or not name or not location or raw not in WELSH_STATUS:raise ValueError('Unrecognised or duplicate Welsh Water record')
+            seen.add(oid)
+            # Asset name plus grid reference survives regenerated ArcGIS object IDs.
+            ident='Welsh Water:'+location+':'+name
+            if ident in out:raise ValueError('Duplicate Welsh Water asset identity')
+            updated=iso(a.get('EditDate'));status=WELSH_STATUS[raw]
+            # Source event strings have no timezone offset. Do not invent one:
+            # retain status but suppress automatic new/resolved event timing.
+            if not timestamp_current(updated,OVERFLOW_MAX_AGE,at):status=None
+            p=point(g.get('y'),g.get('x'))
+            out[ident]={**p,'id':ident,'name':name,'detail':'Welsh Water published map indication','company':'Welsh Water','status':status,'time':None,'updated':updated,'publicationTime':updated,'sourceStatus':raw}
+        if not d.get('exceededTransferLimit'):break
+        if not rows or offset+len(rows)>=expected:raise ValueError('Incomplete Welsh Water pagination')
+        offset+=len(rows)
+    if len(seen)!=expected or not any(timestamp_current(x['updated'],OVERFLOW_MAX_AGE,at) for x in out.values()):raise ValueError('Welsh Water snapshot incomplete or overdue')
+    return list(out.values())
+
 def overflow_company(company,url):
     if company=='Scottish Water':return scottish_overflow(url)
+    if company=='Welsh Water':return welsh_overflow(url)
     out=[]; offset=0; seen_oids=set()
     oid='ObjectId' if company in ('South West Water','Anglian Water') else 'OBJECTID'
     fields=oid+',Id,'+('company,status,statusStart,receivingWaterCourse,lastUpdated,latitude,longitude' if company=='South West Water' else 'Company,Status,StatusStart,ReceivingWaterCourse,LastUpdated,Latitude,Longitude')
@@ -300,16 +335,16 @@ def overflow():
         for f in cf.as_completed(futures):
             name=futures[f]
             try:
-                data=f.result(); rows.extend(data);coverage[name]={'status':'available','monitors':len(data),'active':sum(r['status']==1 for r in data),'updated':max((r['updated'] for r in data if r.get('updated') and timestamp_current(r['updated'],OVERFLOW_MAX_AGE)),default=None)}
+                data=f.result(); rows.extend(data);coverage[name]={'status':'available','monitors':len(data),'known':sum(r['status'] in (0,1) for r in data),'active':sum(r['status']==1 for r in data),'updated':max((r['updated'] for r in data if r.get('updated') and timestamp_current(r['updated'],OVERFLOW_MAX_AGE)),default=None)}
             except Exception as exc:
                 coverage[name]={'status':'unavailable','monitors':None,'active':None};print(name,'overflow:',str(exc)[:160],flush=True)
     if not any(v['status']=='available' for v in coverage.values()):raise ValueError('All overflow providers unavailable')
     return {'rows':sorted(rows,key=lambda r:r['id']),'coverage':coverage}
 
-FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(lambda: floods(include_resolutions=True),300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream (CC BY 4.0) and Scottish Water public NRT API • indicative EDM • reporting regions only')}
+FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(lambda: floods(include_resolutions=True),300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream (CC BY 4.0) Scottish Water public NRT API and Dŵr Cymru Welsh Water public map • indicative EDM • reporting regions only')}
 
 from energy import create_feeds, source_fresh, SOURCE_MAX_AGE, OUTAGE_MAX_AGE, OPERATORS
-FEEDS.update(create_feeds(js,iso,num,txt,point))
+FEEDS.update(create_feeds(js,iso,num,txt,point,fetch=fetch))
 from extensions import create_feeds as create_extensions
 from operations import authorized, control, set_control, report as ops_report, started as ops_started, finished as ops_finished, scheduled as ops_scheduled, worker_health
 FEEDS.update(create_extensions(js,fetch,rss,iso,num,txt,point))
@@ -338,7 +373,7 @@ def event_candidates(k,rows):
     if k=='flood':return [r for r in rows if r.get('severity',4)<=2]
     if k=='quake':return [r for r in rows if r.get('magnitude') is not None and r['magnitude']>=1.5]
     if k=='sewage':return [r for r in rows if r.get('status')==1]
-    if k=='powercuts':return [r for r in rows if r.get('customers',0)>=100]
+    if k=='powercuts':return [r for r in rows if r.get('customers',0)>=100 and not r.get('planned')]
     return []
 
 def is_recent_event(k,r):
@@ -392,6 +427,26 @@ def confirmed_resolutions(k,rows,explicit,previous,coverage,baseline):
         out.append({**old,'resolvedAt':stamp,'resolution':evidence['resolution'],**({'updated':evidence['updated']} if k=='sewage' else {})})
     return out
 
+def provider_incomplete(v):
+    return v.get('status')!='available' or bool(v.get('partial') or v.get('reconciliation',{}).get('withheld'))
+
+def reconciled_source_set(coverage):
+    # Track changes in reporting source composition, not only operator coverage.
+    return {(name,label) for name,v in (coverage or {}).items() if v.get('status')=='available'
+            for label,s in v.get('reconciliation',{}).get('sources',{}).items() if s.get('status')=='available'}
+
+def reconciliation_alert_baseline(row,previous,prior=None):
+    evidence=row.get('sourceEvidence')
+    if not evidence:return True
+    old=previous.get('coverage',{}).get(row.get('company'),{}).get('reconciliation',{})
+    # A recovering feed or a previously withheld conflict is not a new incident.
+    if any(x.get('id')==row.get('id') for x in old.get('withheldRecords',[])):return False
+    common={s for s in evidence.get('agreeingSources',[]) if old.get('sources',{}).get(s,{}).get('status')=='available'
+            and source_fresh(old['sources'][s].get('updated'),OUTAGE_MAX_AGE)}
+    if prior and prior.get('sourceEvidence'):
+        common &= set(prior['sourceEvidence'].get('agreeingSources',[]))
+    return bool(common)
+
 def store(k,rows):
     coverage=rows.get('coverage') if isinstance(rows,dict) else None
     explicit=rows.get('resolutions',[]) if isinstance(rows,dict) else []
@@ -413,7 +468,7 @@ def store(k,rows):
                 recent_update=any(e.get('topic')==k and incident_identity(k,e)==incident_identity(k,r) and timestamp_current(e.get('detectedAt'),300) for e in EVENT)
                 updated=eligible_before and material_update(k,prior,r) and not recent_update
                 baseline_ok=(not coverage or previous.get('coverage',{}).get(r.get('company'),{}).get('status')=='available') and reporting_provider(k,r,coverage) and (k!='powercuts' or source_fresh(previous.get('coverage',{}).get(r.get('company'),{}).get('updated'),OUTAGE_MAX_AGE))
-                if (fresh_new or escalation or updated) and baseline_ok and r.get('time') and 'lat' in r and 'lon' in r:
+                if (fresh_new or escalation or updated) and baseline_ok and (k!='powercuts' or reconciliation_alert_baseline(r,previous,prior)) and r.get('time') and 'lat' in r and 'lon' in r:
                     kind='major' if escalation or major_report(k,r) else 'update' if updated else 'new'
                     stamp=now()
                     event_token=token+':major' if escalation else token+':update:'+stamp if updated else token
@@ -430,6 +485,7 @@ def store(k,rows):
         del EVENT[:-50]
         STATE[k]={'rows':rows,'fetchedAt':now(),'error':None,'source':FEEDS[k][3],**({'coverage':coverage} if coverage is not None else {}),**({'resolutions':resolutions} if k in ('flood','sewage','powercuts') else {})}
         if coverage is not None and {n for n,v in coverage.items() if v['status']=='available'} != {n for n,v in previous.get('coverage',{}).items() if v['status']=='available'}: HISTORY[k]=[]
+        if k=='powercuts' and reconciled_source_set(coverage)!=reconciled_source_set(previous.get('coverage')):HISTORY[k]=[]
         if k in MODEL_MAX_AGE and {r['id'] for r in rows}!={r['id'] for r in previous.get('rows') or []}:HISTORY[k]=[]
         h=HISTORY.setdefault(k,[]); h.append({'time':now(),'value':history_value(k,rows)}); del h[:-288]
         persist()
@@ -486,7 +542,7 @@ def worker(k):
             response=fn()
             store(k,response)
             rr=response['rows'] if isinstance(response,dict) else response
-            ops_finished(k,True,round((time.monotonic()-began)*1000),len(rr),history_value(k,rr),isinstance(response,dict) and any(v.get('status')!='available' for v in response.get('coverage',{}).values()))
+            ops_finished(k,True,round((time.monotonic()-began)*1000),len(rr),history_value(k,rr),isinstance(response,dict) and any(provider_incomplete(v) for v in response.get('coverage',{}).values()))
             failures=0
         except Exception as e:
             failures+=1
@@ -539,9 +595,9 @@ def snapshot():
                     v=dict(previous_coverage.get(name,{}))
                     provider_rows=grouped[name]
                     if v.get('status')=='available' and status=='available' and any(timestamp_current(r.get('updated'),OVERFLOW_MAX_AGE,at) for r in provider_rows):
-                        reporting.add(name);v.update(monitors=len(provider_rows),active=sum(r.get('status')==1 for r in provider_rows))
+                        reporting.add(name);v.update(monitors=len(provider_rows),known=sum(r.get('status') in (0,1) for r in provider_rows),active=sum(r.get('status')==1 for r in provider_rows))
                     else:
-                        v.update(status='pending' if status=='pending' else 'stale' if v.get('status')=='available' else 'unavailable',monitors=None,active=None)
+                        v.update(status='pending' if status=='pending' else 'stale' if v.get('status')=='available' else 'unavailable',monitors=None,known=None,active=None)
                     coverage[name]=v
                 rows=[r for r in rows if r.get('company') in reporting]
                 if reporting!={n for n,v in previous_coverage.items() if v.get('status')=='available'}:snapshot_history=[]
@@ -667,7 +723,7 @@ class Handler(SimpleHTTPRequestHandler):
             core=('weather','weather_grid','flood','quake','air','sewage')
             ready=all(statuses.get(k)=='available' for k in core)
             partial=[k for k,v in snap['feeds'].get('sewage',{}).get('coverage',{}).items() if v.get('status')!='available']
-            data=snap if p=='/api/live' else broadcast_snapshot(snap) if p=='/api/broadcast' else {'ok':True if p=='/health' else ready,'ready':ready,'revision':os.getenv('RAILWAY_GIT_COMMIT_SHA') or os.getenv('BRITAIN_LIVE_REVISION'),'feeds':statuses,'partialOverflowProviders':partial,'workers':worker_health(),'partialPowercutProviders':[k for k,v in snap['feeds'].get('powercuts',{}).get('coverage',{}).items() if v.get('status')!='available']}
+            data=snap if p=='/api/live' else broadcast_snapshot(snap) if p=='/api/broadcast' else {'ok':True if p=='/health' else ready,'ready':ready,'revision':os.getenv('RAILWAY_GIT_COMMIT_SHA') or os.getenv('BRITAIN_LIVE_REVISION'),'feeds':statuses,'partialOverflowProviders':partial,'workers':worker_health(),'partialPowercutProviders':[k for k,v in snap['feeds'].get('powercuts',{}).get('coverage',{}).items() if provider_incomplete(v)]}
             b=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
             def accepts_gzip():
                 for token in self.headers.get('Accept-Encoding','').split(','):

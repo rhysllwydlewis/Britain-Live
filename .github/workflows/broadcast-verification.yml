@@ -6,6 +6,8 @@ on:
       - 'public/**'
       - 'server.py'
       - 'energy.py'
+      - 'reconciliation.py'
+      - 'README.md'
       - 'operations.py'
       - 'extensions.py'
       - 'test_operations.py'
@@ -42,7 +44,7 @@ jobs:
           set -o pipefail
           mkdir -p evidence
           git rev-parse HEAD | tee evidence/commit.txt
-          git ls-tree -r HEAD public checks server.py energy.py operations.py extensions.py test_server.py test_energy.py test_operations.py Dockerfile railway.json > evidence/source-hashes.txt
+          git ls-tree -r HEAD public checks server.py energy.py reconciliation.py operations.py extensions.py test_server.py test_energy.py test_operations.py Dockerfile railway.json > evidence/source-hashes.txt
           python -m unittest -v test_server test_energy test_operations 2>&1 | tee evidence/backend.txt
           node --check public/assets/broadcast-policy.js
           node checks/broadcast_policy_test.js
@@ -54,6 +56,10 @@ jobs:
           node --check public/assets/atmosphere.js
           node --check public/assets/dark-map.js
           node checks/atmosphere_test.js | tee evidence/javascript.txt
+      - name: Build and smoke-test production container
+        run: |
+          docker build -t britain-live-ci .
+          docker run --rm britain-live-ci python -c 'import server, reconciliation; assert "powercuts" in server.FEEDS; assert "Welsh Water" in server.OVERFLOW_PROVIDERS'
       - name: Install browser test dependencies
         run: |
           python -m pip install playwright==1.55.0

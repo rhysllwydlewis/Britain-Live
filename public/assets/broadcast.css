@@ -247,3 +247,13 @@ header{gap:17px;padding:0 22px;background:linear-gradient(100deg,#0b1826,#142a40
 
 /* Seven network rows in the outage scene; retain readable 1080p safe areas. */
 .right[data-view=energy][data-energy-panel="2"] #detail .tr{padding-top:5px;padding-bottom:5px;min-height:29px}.right[data-view=energy][data-energy-panel="2"] .energy-coverage-note{margin-top:5px}
+
+/* Keep the 11-company overview within the existing 1080p broadcast panel. */
+.right[data-view=overview] .company-strip{grid-template-columns:repeat(6,minmax(0,1fr));gap:3px 4px;margin-top:5px}
+.right[data-view=overview] .company-strip>div{padding:2px 3px}
+.right[data-view=overview] .overflow-chart{min-height:108px}
+.right[data-view=overview] .provider-breakdown{gap:2px;padding:2px 0}
+.right[data-view=overview] .provider-breakdown .provider-row{min-height:17px;font-size:13px}
+.right[data-view=overview] .provider-breakdown .provider-row b{font-size:14px}
+.right[data-view=sewage] .tr{min-height:26px;font-size:13px}
+.right[data-view=sewage] .tr b{font-size:14px}
