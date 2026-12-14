@@ -48,7 +48,7 @@ def parse(raw,archive_at,iso,num,txt,point,at=None):
 def load(iso,num,txt,point,at=None):
     at=at or dt.datetime.now(UTC)
     try:
-        with urlopen(Request(URL,headers={'User-Agent':'BritainLive/3.4','Accept':'application/zip'}),timeout=35) as r:
+        with urlopen(Request(URL,headers={'User-Agent':'BritainLive source qualification'}),timeout=35) as r:
             u=urlsplit(r.geturl())
             if u.scheme!='https' or u.hostname!='srwrexport.blob.core.windows.net' or not re.fullmatch(r'/prod-disruptions-export/SRWRDisruptionsExport\d{8}\.zip',u.path):raise ValueError('Unexpected SRWR archive host/path')
             archive_at=email.utils.parsedate_to_datetime(r.headers['Last-Modified']).astimezone(UTC)
@@ -57,5 +57,5 @@ def load(iso,num,txt,point,at=None):
             if len(raw)>MAX_ARCHIVE:raise ValueError('SRWR compressed size limit')
     except Exception as exc:
         # Provider issues a short-lived signed redirect: never print URL/token.
-        raise ValueError('SRWR daily archive request or metadata failed: '+type(exc).__name__) from None
+        raise ValueError('SRWR daily archive request or metadata failed: '+type(exc).__name__+(' '+str(exc.code) if isinstance(getattr(exc,'code',None),int) else '')) from None
     return parse(raw,archive_at,iso,num,txt,point,at)
