@@ -1,9 +1,14 @@
-# batch 4
-scottish-water-stats|https://api.scottishwater.co.uk/overflow-event-monitoring/v1/near-real-time|3000
-severn-trent-companies|https://services1.arcgis.com/NO7lTIlnxRMMG9Gw/arcgis/rest/services/Severn_Trent_Water_Storm_Overflow_Activity/FeatureServer/0/query?where=1%3D1&outStatistics=%5B%7B%22statisticType%22%3A%22count%22%2C%22onStatisticField%22%3A%22OBJECTID%22%2C%22outStatisticFieldName%22%3A%22n%22%7D%5D&groupByFieldsForStatistics=Company&f=json|2500
-severn-trent-wales|https://services1.arcgis.com/NO7lTIlnxRMMG9Gw/arcgis/rest/services/Severn_Trent_Water_Storm_Overflow_Activity/FeatureServer/0/query?where=Latitude%3E52.0%20AND%20Longitude%3C-3.0&returnCountOnly=true&f=json|300
-sgd-wind-default|https://www.smartgriddashboard.com/api/chart/?region=NI&chartType=default&dateRange=day&dateFrom=14-Dec-2026&dateTo=14-Dec-2026&areas=windactual|600
-sgd-wind-both|https://www.smartgriddashboard.com/api/chart/?region=NI&chartType=wind&dateRange=day&dateFrom=14-Dec-2026&dateTo=14-Dec-2026&areas=windactual,windforecast|600
-sgd-wind-all|https://www.smartgriddashboard.com/api/chart/?region=ALL&chartType=wind&dateRange=day&dateFrom=14-Dec-2026&dateTo=14-Dec-2026&areas=windactual|600
-sgd-generation|https://www.smartgriddashboard.com/api/chart/?region=NI&chartType=generation&dateRange=day&dateFrom=14-Dec-2026&dateTo=14-Dec-2026&areas=generationactual|600
-sgd-legacy-wind|https://www.vargen.smartgriddashboard.com/api/export/202612140000/202612141300/NI/WIND?FORMAT=JSON|600
+# batch 5 — verification pass on remaining reds/ambers
+tfl-national-rail|https://api.tfl.gov.uk/Line/Mode/national-rail/Status|200000
+waterlevel-latest|https://waterlevel.ie/geojson/latest/|900000
+ea-cap-atom|https://environment.data.gov.uk/cap/flood-alerts.atom|3000
+twales-incidents|https://traffic.wales/feeds/incidents-events/rss.xml|2500
+twales-roadworks|https://traffic.wales/feeds/roadworks/rss.xml|1500
+twales-feeds-page|https://traffic.wales/rss-feeds|4000
+ukpn-neo-sample|https://ukpowernetworks.opendatasoft.com/api/explore/v2.1/catalog/datasets/ukpn-national-energy-outage/records?limit=2|4000
+ukpn-neo-groups|https://ukpowernetworks.opendatasoft.com/api/explore/v2.1/catalog/datasets/ukpn-national-energy-outage/records?select=count(*)&group_by=dno|2000
+sgd-wind|https://www.smartgriddashboard.com/api/chart/?region=NI&chartType=wind&dateRange=day&dateFrom=14-Dec-2026&dateTo=14-Dec-2026&areas=windactual|600
+translink-updates|https://www.translink.co.uk/service-updates|4000
+tscot-incidents-page|https://www.traffic.gov.scot/traffic-information/incidents|6000
+nrw-portal-products|https://api-portal.naturalresources.wales/products|4000
+sepa-live-page|https://floodline.sepa.org.uk/live-flood-information/|4000
