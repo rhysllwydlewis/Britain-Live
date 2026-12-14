@@ -71,6 +71,14 @@ class OperationsTests(unittest.TestCase):
   self.assertEqual(fn()[0]['url'],'https://trafficwatchni.com/twni/traffic-news')
   raw=raw.replace(b'http://trafficwatchni.com/',b'http://trafficwatchni.com.evil.example/')
   with self.assertRaises(ValueError):fn()
+ def test_ni_guid_permalink(self):
+  raw=b'<rss><channel><item><title>Notice</title><guid>https://trafficwatchni.com/twni/traffic-news</guid></item></channel></rss>'
+  fn=extensions.create_feeds(lambda u:{},lambda u:raw,server.rss,server.iso,server.num,server.txt,server.point)['traffic_ni'][0]
+  self.assertEqual(fn()[0]['url'],'https://trafficwatchni.com/twni/traffic-news')
+  raw=raw.replace(b'<guid>',b'<guid isPermaLink="false">')
+  with self.assertRaises(ValueError):fn()
+  raw=raw.replace(b' isPermaLink="false"',b'').replace(b'trafficwatchni.com/',b'trafficwatchni.com.evil.example/')
+  with self.assertRaises(ValueError):fn()
  def test_scottish_overflow(self):
   now=dt.datetime.now(server.UTC);stamp=now.isoformat();old=(now-dt.timedelta(hours=4)).isoformat();start=(now-dt.timedelta(minutes=30)).isoformat()
   row={'ASSET_ID':'a','ASSET_NAME':'Example','RECEIVING_WATER':'River','OVERFLOW_STATUS_ID':'13','OVERFLOW_START_DATETIME':start,'OVERFLOW_END_DATETIME':'','LAST_TRANSMITTED_DATETIME':stamp,'DISCHARGE_OVERFLOW_LOCATION_LATITUDE':'55.6','DISCHARGE_OVERFLOW_LOCATION_LONGITUDE':'-4.5'}
