@@ -137,4 +137,23 @@ class Tests(unittest.TestCase):
   server.store('flood',[r]);server.store('flood',[{**r,'severity':1}])
   self.assertEqual(len(server.EVENT),1);self.assertTrue(server.EVENT[0]['escalated'])
 
+ def test_rss_atom_and_missing_channel(self):
+  xml=b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Notice</title><id>abc</id><link rel="self" href="https://example.invalid/self"/><link href="https://example.invalid/item"/></entry></feed>'
+  self.assertEqual(server.rss(xml)[0]['link'],'https://example.invalid/item')
+  self.assertEqual(server.rss(xml)[0]['guid'],'abc')
+  with self.assertRaises(ValueError):server.rss(b'<rss/>')
+ def test_restored_coverage_is_not_live(self):
+  stamp=server.now()
+  server.STATE['sewage']={'rows':None,'fetchedAt':None,'coverage':{'Thames Water':{'status':'available','active':7,'monitors':10,'updated':stamp}}}
+  server.STATE['powercuts']={'rows':None,'fetchedAt':None,'coverage':{'UK Power Networks':{'status':'available','customers':10,'incidents':1,'updated':stamp}}}
+  f=server.snapshot()['feeds']
+  self.assertIsNone(f['sewage']['rows']);self.assertIsNone(f['sewage']['count'])
+  self.assertEqual(f['sewage']['coverage']['Thames Water']['status'],'pending')
+  self.assertIsNone(f['sewage']['coverage']['Thames Water']['active'])
+  self.assertEqual(f['powercuts']['coverage']['UK Power Networks']['status'],'pending')
+  self.assertIsNone(f['powercuts']['coverage']['UK Power Networks']['customers'])
+ def test_stale_count_never_current(self):
+  server.store('flood',[]);server.STATE['flood']['error']='offline'
+  self.assertIsNone(server.snapshot()['feeds']['flood']['count'])
+
 if __name__=='__main__':unittest.main()

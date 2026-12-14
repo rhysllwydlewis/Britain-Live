@@ -300,6 +300,11 @@ with sync_playwright() as p:
  recovery.evaluate('setScene("traffic")')
  wait_for(recovery,'!changing&&scene==="traffic"')
  print('Asynchronous scene transition failure recovers and rotation continues',flush=True)
+ before=recovery.evaluate('renderErrorsTotal')
+ recovery.evaluate("""()=>{const original=render;render=()=>{render=original;throw Error('Injected snapshot presentation failure');};poll();}""")
+ wait_for(recovery,'n=>renderErrorsTotal>n&&!polling&&!pendingRender',arg=before,timeout=8000)
+ assert recovery.evaluate('!connectionDown&&active("weather")'), 'UI exception incorrectly made providers stale'
+ print('Snapshot presentation error is isolated from upstream feed status',flush=True)
  # Simultaneous upstream failure is not a browser disconnect. Preserve the
  # map, the ten categories and the unavailable state instead of inventing zeroes.
  recovery.evaluate("""()=>{window.fetch=async()=>({ok:true,json:async()=>({...data,events:[],control:null})});for(const f of Object.values(data.feeds))f.status='unavailable';data.events=[];queue=[];manualControl=null;focus=null;updateRadar();render();}""")

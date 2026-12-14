@@ -52,13 +52,20 @@ def iso(x):
 
 def rss(raw):
     root=ET.fromstring(raw)
-    if root.tag.split('}')[-1].lower() not in ('rss','feed','rdf'): raise ValueError('Not an RSS/Atom feed')
+    kind=root.tag.split('}')[-1].lower()
+    if kind not in ('rss','feed','rdf'): raise ValueError('Not an RSS/Atom feed')
+    if kind=='rss' and not any(c.tag.split('}')[-1].lower()=='channel' for c in root):raise ValueError('RSS channel missing')
     result=[]
     for node in root.iter():
         if node.tag.split('}')[-1].lower() not in ('item','entry'): continue
         d={}
         for c in node:
-            k=c.tag.split('}')[-1].lower(); d[k]=''.join(c.itertext()).strip()
+            k=c.tag.split('}')[-1].lower();v=''.join(c.itertext()).strip()
+            if k=='link' and c.get('href'):
+                if c.get('rel','alternate')!='alternate':continue
+                v=c.get('href').strip()
+            if v or k not in d:d[k]=v
+        if not d.get('guid') and d.get('id'):d['guid']=d['id']
         result.append(d)
     return result
 
@@ -393,7 +400,9 @@ def restore():
             # Do not restore current rows or event queue: new process must fetch fresh data.
             # First poll is always baseline, preventing restart-driven false alerts.
             for k,v in d.get('coverage',{}).items():
-                if k in FEEDS:STATE[k]={'rows':None,'fetchedAt':None,'source':FEEDS[k][3],'coverage':v}
+                if k in ('sewage','powercuts') and isinstance(v,dict):
+                    # Preserve previous coverage for history comparison, not as a live provider state.
+                    STATE[k]={'rows':None,'fetchedAt':None,'source':FEEDS[k][3],'coverage':v}
     except (OSError,ValueError,TypeError,KeyError,AttributeError):pass
 
 def retry_delay(interval,failures):
@@ -459,23 +468,27 @@ def snapshot():
                 if not any(source_fresh(r.get('published'),1440,at) and r.get('time','')>at.isoformat() for r in d['rows'] or []):status='stale'
             snapshot_history=HISTORY.get(k,[])[:]
             if k in MODEL_MAX_AGE and len(d.get('rows') or [])!=len(STATE.get(k,{}).get('rows') or []):snapshot_history=[]
-            if k=='sewage' and d.get('rows') is not None and 'coverage' in d:
+            if k=='sewage' and ('coverage' in d or d.get('rows') is None):
                 # The dataset may still be fetch-fresh while individual monitors age out.
                 # Keep unknown monitors, but never count their old status as active.
-                rows=[r if timestamp_current(r.get('updated'),OVERFLOW_MAX_AGE,at) else {**r,'status':None} for r in d['rows']]
+                rows=[r if timestamp_current(r.get('updated'),OVERFLOW_MAX_AGE,at) else {**r,'status':None} for r in d.get('rows') or []]
+                previous_coverage=d.get('coverage',{})
+                grouped={name:[] for name in OVERFLOW_PROVIDERS}
+                for r in rows:
+                    if r.get('company') in grouped:grouped[r['company']].append(r)
                 coverage={}
                 reporting=set()
                 for name in OVERFLOW_PROVIDERS:
-                    v=dict(d['coverage'].get(name,{}))
-                    provider_rows=[r for r in rows if r.get('company')==name]
+                    v=dict(previous_coverage.get(name,{}))
+                    provider_rows=grouped[name]
                     if v.get('status')=='available' and status=='available' and any(timestamp_current(r.get('updated'),OVERFLOW_MAX_AGE,at) for r in provider_rows):
                         reporting.add(name);v.update(monitors=len(provider_rows),active=sum(r.get('status')==1 for r in provider_rows))
                     else:
-                        v.update(status='stale' if v.get('status')=='available' else v.get('status','unavailable'),monitors=None,active=None)
+                        v.update(status='pending' if status=='pending' else 'stale' if v.get('status')=='available' else 'unavailable',monitors=None,active=None)
                     coverage[name]=v
                 rows=[r for r in rows if r.get('company') in reporting]
-                if reporting!={n for n,v in d['coverage'].items() if v.get('status')=='available'}:snapshot_history=[]
-                d={**d,'rows':rows,'coverage':coverage}
+                if reporting!={n for n,v in previous_coverage.items() if v.get('status')=='available'}:snapshot_history=[]
+                d={**d,'rows':rows if d.get('rows') is not None else None,'coverage':coverage}
                 if status=='available' and not reporting:status='stale'
             if k=='powercuts':
                 # A provider can age out between polls. Never keep its stale rows in
@@ -486,14 +499,14 @@ def snapshot():
                     provider_rows=[r for r in d.get('rows') or [] if r.get('company')==name]
                     if v.get('status')=='available':
                         if status!='available' or not source_fresh(v.get('updated'),OUTAGE_MAX_AGE,at) or any(not source_fresh(r.get('updated'),OUTAGE_MAX_AGE,at) for r in provider_rows):
-                            v.update(status='stale',customers=None,incidents=None)
+                            v.update(status='pending' if status=='pending' else 'stale',customers=None,incidents=None)
                     else:v.update(status=v.get('status','pending' if status=='pending' else 'unavailable'),customers=None,incidents=None)
                     coverage[name]=v
                 reporting={n for n,v in coverage.items() if v['status']=='available'}
                 if reporting!={n for n,v in d.get('coverage',{}).items() if v.get('status')=='available'}:snapshot_history=[]
                 d={**d,'coverage':coverage,'rows':[r for r in d['rows'] if r.get('company') in reporting] if d.get('rows') is not None else None}
                 if status=='available' and not reporting:status='stale'
-            result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':snapshot_history,'count':count(k,d['rows']) if d.get('rows') is not None and (k not in ('powercuts','sewage','weather','weather_grid','air','radar','coastal','marine') or status=='available') else None}
+            result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':snapshot_history,'count':count(k,d['rows']) if status=='available' and d.get('rows') is not None else None}
         return {'generatedAt':now(),'feeds':result,'events':[e for e in EVENT if (at-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
 
 def broadcast_snapshot(snap):

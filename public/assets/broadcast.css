@@ -174,3 +174,7 @@ main{grid-template-columns:585px 770px 565px}.left-rail{padding:13px 9px 13px 16
 .scene.compact-detail .extra-panel .tr{min-height:33px}
 .scene.compact-detail .traffic-notice{padding:6px 0}
 @media(prefers-reduced-motion:reduce){.scene,.rotation span,.fill{transition:none!important}}
+
+/* Long provider incident names remain inside the map safe zone. */
+.mapheading b,.mapheading p{overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+.mapheading b{-webkit-line-clamp:3}.mapheading p{-webkit-line-clamp:2}

@@ -33,6 +33,11 @@ class EnergyTests(unittest.TestCase):
  def test_powercut_event(self):
   self.assertEqual(server.event_candidates('powercuts',[{'customers':99},{'customers':100}]),[{'customers':100}])
 
+ def test_negative_carbon_is_invalid(self):
+  raw={'data':[{'from':server.now(),'intensity':{'actual':-5,'forecast':164}}]}
+  fn=energy.create_feeds(lambda _:raw,server.iso,server.num,server.txt,server.point)['energy_carbon'][0]
+  with self.assertRaises(ValueError):fn()
+
  def test_frequency_rejects_old_measurement(self):
   import datetime as dt
   raw={'data':[{'measurementTime':(dt.datetime.now(server.UTC)-dt.timedelta(minutes=20)).isoformat(),'frequency':50}]}

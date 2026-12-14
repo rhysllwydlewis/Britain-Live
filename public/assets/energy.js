@@ -130,6 +130,7 @@ const Energy=(()=>{
   if(i===2)return key('Network coverage',[['#508c8e','Reporting area'],['#526678','Not reporting']],'Approximate network areas · not outage extent')+outage;
   if(i===1&&active('energy_sites'))return key('Installed capacity',[['#76c9c0','Wind'],['#e2c16c','Solar'],['#b39cdb','Other projects']],'Selected operational REPD projects · not live output')+outage;
   if(i===3)return key('International flows',[['#66d1bf','Imports into GB'],['#b69ae8','Exports from GB']],'Schematic arrows · not cable routes')+outage;
+  if(!active('energy_regions'))return key('Regional carbon',[],'Regional data unavailable')+outage;
   return key(i===5?'Regional carbon context':'Regional carbon',[['#69c6a1','≤100'],['#e1c16b','101–200'],['#ec8d78','>200']],i===5?'Forecast gCO₂/kWh · demand chart is national':'Forecast gCO₂/kWh')+outage;
  }
  return {keys,panels,rail,view,map,outages:outageMarkers,legend,latest,value,cov,renew};

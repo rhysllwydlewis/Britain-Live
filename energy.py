@@ -96,7 +96,7 @@ def create_feeds(js,iso,num,txt,point):
         out=[]
         for x in records(request(CI,'/intensity')):
             t=iso(x.get('from'));i=x.get('intensity') or {};actual=num(i.get('actual'));v=actual if actual is not None else num(i.get('forecast'))
-            if fresh(t,120) and v is not None:out.append({'id':t,'time':t,'value':v,'kind':'actual' if actual is not None else 'forecast','index':txt(i.get('index'))})
+            if fresh(t,120) and v is not None and v>=0:out.append({'id':t,'time':t,'value':v,'kind':'actual' if actual is not None else 'forecast','index':txt(i.get('index'))})
         if not out:raise ValueError('Carbon intensity overdue')
         return sorted(out,key=lambda x:x['time'])
     def mix():

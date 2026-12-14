@@ -22,6 +22,14 @@ class OperationsTests(unittest.TestCase):
   self.assertEqual(fn()[0]['value'],-1.5)
   raw['items'][0]['measures']['unitName']='m'
   with self.assertRaises(ValueError):fn()
+ def test_coast_preserves_verified_inline_on_fallback_error(self):
+  stamp=server.now()
+  station={'stationReference':'a','label':'Gauge','lat':51.5,'long':-3.0,'measures':{'unitName':'mAOD','latestReading':{'dateTime':stamp,'value':1.25}}}
+  def js(url):
+   if 'id/stations' in url:return {'items':[station,{}, {},{}]}
+   raise TimeoutError('Optional fallback unavailable')
+  fn=extensions.create_feeds(js,lambda u:b'',server.rss,server.iso,server.num,server.txt,server.point)['coastal'][0]
+  self.assertEqual(fn()[0]['value'],1.25)
  def test_traffic(self):
   raw=b'<rss><channel><item><title>Road closure</title><guid>one</guid><description>Test notice</description></item></channel></rss>'
   fn=extensions.create_feeds(lambda u:{},lambda u:raw,server.rss,server.iso,server.num,server.txt,server.point)['traffic'][0]

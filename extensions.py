@@ -40,7 +40,7 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
                 if not isinstance(m,dict):continue
                 identity=m.get('@id','')
                 # Common vertical datum only; do not mix local chart datum and mAOD.
-                if m.get('unitName')!='mAOD' and not identity.endswith('-mAOD'):continue
+                if m.get('unitName')!='mAOD' and not (isinstance(identity,str) and identity.endswith('-mAOD')):continue
                 reading=m.get('latestReading') or {};stamp=iso(reading.get('dateTime'));value=num(reading.get('value'))
                 p=point(s.get('lat'),s.get('long'))
                 if not stamp or value is None or not p or not -300<=(now-dt.datetime.fromisoformat(stamp)).total_seconds()<=7200:continue
@@ -50,14 +50,22 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
         # The station listing may omit or cache inline latestReading. Join the
         # documented latest-readings endpoint to the measure IDs instead.
         if len(out)<max(1,len(items)//2):
-            readings=js(EA+'data/readings?stationType=TideGauge&unitName=mAOD&latest&_limit=1000').get('items')
-            if not isinstance(readings,list):raise ValueError('Invalid tide readings')
+            try:
+                readings=js(EA+'data/readings?stationType=TideGauge&unitName=mAOD&latest&_limit=1000').get('items')
+                if not isinstance(readings,list):raise ValueError('Invalid tide readings')
+            except Exception:
+                # A supplemental request must not invalidate already verified gauge readings.
+                if not out:raise
+                readings=[]
             by_measure={}
             for reading in readings:
                 if not isinstance(reading,dict):continue
                 ref=reading.get('measure')
                 if isinstance(ref,dict):ref=ref.get('@id')
-                if isinstance(ref,str):by_measure[ref.rsplit('/',1)[-1]]=reading
+                if isinstance(ref,str):
+                    key=ref.rsplit('/',1)[-1];stamp=iso(reading.get('dateTime'))
+                    old=by_measure.get(key,{})
+                    if stamp and stamp>(iso(old.get('dateTime')) or ''):by_measure[key]=reading
             for s in items:
                 if not isinstance(s,dict):continue
                 measures=s.get('measures') or []
@@ -65,7 +73,7 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
                 for m in measures:
                     if not isinstance(m,dict):continue
                     identity=m.get('@id','')
-                    if not isinstance(identity,str) or not identity.endswith('-mAOD'):continue
+                    if not isinstance(identity,str) or not identity or (m.get('unitName')!='mAOD' and not identity.endswith('-mAOD')):continue
                     reading=by_measure.get(identity.rsplit('/',1)[-1],{});stamp=iso(reading.get('dateTime'));value=num(reading.get('value'));p=point(s.get('lat'),s.get('long'))
                     if not stamp or value is None or not p or not -300<=(now-dt.datetime.fromisoformat(stamp)).total_seconds()<=7200:continue
                     k=str(s.get('stationReference') or s.get('@id') or identity)
