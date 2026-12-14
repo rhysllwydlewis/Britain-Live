@@ -27,7 +27,7 @@ def build(feeds):
     add('quake','Earthquakes',same('quake','reporting','BGS reporting area; detection limits apply'))
     add('air','Air quality',same('air','partial','Modelled European AQI; no measured network'))
     add('sewage','Storm overflows',[cell(('sewage',),note='English sewerage groups; service boundaries cross borders',providers=EN_WATER,group='sewage'),cell(('sewage',),note='Dwr Cymru; Hafren Dyfrdwy missing',providers=('Welsh Water',),group='sewage'),cell(('sewage',),note='Scottish Water monitored assets',providers=('Scottish Water',),group='sewage'),gap('NI Water live feed not configured')])
-    add('grid','Grid data',[cell(('energy_demand','energy_generation','energy_frequency','energy_carbon'),'reporting','GB system, not local generation') for _ in range(3)]+[gap('SONI NI-only feed not configured')])
+    add('grid','Grid data',[cell(('energy_demand','energy_generation','energy_frequency','energy_carbon'),'reporting','GB system, not local generation') for _ in range(3)]+[cell(('energy_ni_demand','energy_ni_wind'),'partial','NI demand and wind only; not GB totals, other NI grid metrics missing')])
     add('powercuts','Power cuts',[cell(('powercuts',),note='Operator coverage; not all customers or incidents',providers=p,group='powercuts') for p in POWER])
     add('outlook','Daily outlook',same('weather','partial','Modelled selected sites'))
     add('coast','Coastal/marine',[cell(('marine',),'partial','Offshore model samples; tide-gauge nation inventory not verified') for _ in NATIONS])
