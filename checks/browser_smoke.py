@@ -174,6 +174,9 @@ with sync_playwright() as p:
   assert page.evaluate('typeof Energy.outages==="function" && markerRects.some(r=>r.w>=35)'), ('mapped outage layer missing',panel)
   page.screenshot(path=str(out/f'energy-{panel}.png'))
  assert page.evaluate('Energy.cov()===2 && Energy.renew()===54')
+ # Hold the 15 s background poll while fixture data is mutated in place; a poll landing mid-check
+ # replaced the injected outages on loaded CI runners. Acquired atomically when no poll is in flight.
+ wait_for(page,'!polling && (polling=true)')
  # Stress the real layout with five large outages, including an unmapped report.
  page.evaluate("""() => {
   const f=data.feeds.powercuts;
@@ -212,6 +215,7 @@ with sync_playwright() as p:
  assert page.evaluate('Energy.outages(performance.now(),true)===0')
  page.screenshot(path=str(out/'energy-outages-stale.png'))
  page.evaluate('data.feeds.powercuts.status="available";render()')
+ page.evaluate('polling=false')
  print('All six energy sub-scenes and actual fixture totals passed',flush=True)
  for extra in ('outlook','coastal','traffic'):
   page.evaluate('k=>setScene(k)',extra);wait_for(page,'k=>!changing&&scene===k',arg=extra)
