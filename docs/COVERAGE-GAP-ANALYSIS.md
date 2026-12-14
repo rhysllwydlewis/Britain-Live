@@ -107,6 +107,16 @@ Annual EDM returns (Rivers Trust 2023–2025, HD 2025) are historical and are no
 
 Outages.uk aggregator remains optional/secondary (BL-G07) and is not registered: direct operator keys close the same gaps with clear rights. When SPEN/ENW/NIE keys are added the existing `powercuts` reconciliation and the coverage-matrix operator rows already expect these three operators.
 
+### Category 8 — Weather outlook (PR: Coverage Completion — Outlook)
+
+| Ref | Geographical area | Required data | Existing provider | Actual coverage | Gap identified | Proposed solution | Status |
+|---|---|---|---|---|---|---|---|
+| CC-O01 | All nine English regions, mid/NE Wales, south Scotland, Tayside, Orkney | 3-day daily model forecast | Open-Meteo daily (shared `SITES`) | Same regional holes as Weather before CC-W02–W04 | As CC-W02–W04 | Shared site list (37 sites) — no new provider | IMPLEMENTED (via #18) |
+| CC-O02 | Northern Ireland | 3-day forecast | Open-Meteo 8 NI sites | 8/8 | None | — | COVERED |
+| CC-O03 | England, Wales, Scotland, NI | Official forward warnings for the outlook days | None (outlook stated "not a severe-weather warning") | Missing | Outlook days showed no official warning context | Reuse the NSWWS feed from CC-W01 (no new provider): per-day panel of Met Office warnings whose validity overlaps the displayed day (Europe/London date), counts by level, top warning, nations, licence credit; unavailable feed shown as "not an all-clear" | IMPLEMENTED |
+| CC-O04 | Wales, Scotland, England | Official flood outlooks (NRW 5-day, SEPA Scottish Flood Forecast, FFC) | None | Missing | Flood outlook subject absent | NRW 5-day Flood Risk (same NRW subscription as CC-F03); SEPA forecast is web-only | REGISTRATION REQUIRED (NRW) / NO SUITABLE SOURCE FOUND (SEPA, FFC machine feed) |
+| CC-O05 | UK | Independent forecast resilience | MET Norway 4 capitals (#16) | Reporting | Resilience only | — | DEFERRED — POST-LAUNCH ENHANCEMENT (no further models) |
+
 ## Live work register — update 14 December 2026 (V3.5 Northern Ireland parity pass)
 
 This table is the current operational backlog; the historical coverage matrix below is the V3.0 baseline, not a claim that open PRs are deployed. Agents: select one item, note the branch/PR and date here before duplicating work, and update the row with commit, live sample, CI, deployment and remaining limitations. Status sequence: OPEN → IN DEVELOPMENT → PR/TESTING → MERGED → LIVE VERIFIED; BLOCKED is a separate state with explicit next action. Never mark complete on fixture evidence alone. Keep owner signup actions in the companion checklist.
