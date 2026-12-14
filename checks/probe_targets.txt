@@ -1,32 +1,14 @@
-# WEATHER — official warnings
-nswws-service|https://services.arcgis.com/Lq3V5RFuTBC9I7kv/arcgis/rest/services/Met_Office_National_Severe_Weather_Warning_Service_Live/FeatureServer?f=json|2500
-nswws-layer0|https://services.arcgis.com/Lq3V5RFuTBC9I7kv/arcgis/rest/services/Met_Office_National_Severe_Weather_Warning_Service_Live/FeatureServer/0?f=json|9000
-nswws-query|https://services.arcgis.com/Lq3V5RFuTBC9I7kv/arcgis/rest/services/Met_Office_National_Severe_Weather_Warning_Service_Live/FeatureServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&f=json|9000
-metoffice-rss-uk|https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/UK|4000
-# FLOODING
-sepa-floodupdates|https://floodline.sepa.org.uk/floodupdates/|3000
-sepa-flood-updates-new|https://flood.sepa.org.uk/updates|3000
-nrw-warnings-page|https://naturalresources.wales/flooding/flood-warnings-in-force/?lang=en|3000
-dfi-hydromet|https://www.hydrometcloud.de/Rivers_Agency/index.jsp?menu=index|2000
-ea-floods-wales-check|https://environment.data.gov.uk/flood-monitoring/id/floodAreas?county=Powys&_limit=5|1500
-# OVERFLOWS
-arcgis-search-hafren|https://www.arcgis.com/sharing/rest/search?q=Hafren%20Dyfrdwy&f=json&num=25|6000
-arcgis-search-stream-overflow|https://www.arcgis.com/sharing/rest/search?q=%22Storm%20Overflow%20Activity%22&f=json&num=60|12000
-arcgis-search-niwater|https://www.arcgis.com/sharing/rest/search?q=%22NI%20Water%22%20overflow&f=json&num=25|5000
-# ENERGY
-enw-catalog|https://electricitynorthwest.opendatasoft.com/api/explore/v2.1/catalog/datasets?limit=100&select=dataset_id%2Cmetas.default.title%2Cmetas.default.modified|8000
-enw-live-incidents|https://electricitynorthwest.opendatasoft.com/api/explore/v2.1/catalog/datasets/live_incidents/records?limit=2|3000
-spen-catalog|https://spenergynetworks.opendatasoft.com/api/explore/v2.1/catalog/datasets?limit=100&select=dataset_id%2Cmetas.default.title%2Cmetas.default.modified&where=search(%22outage%22)%20or%20search(%22fault%22)%20or%20search(%22power%20cut%22)|8000
-nie-catalog|https://nienetworks.opendatasoft.com/api/explore/v2.1/catalog/datasets?limit=100&select=dataset_id%2Cmetas.default.title%2Cmetas.default.modified|8000
-nie-faults|https://nienetworks.opendatasoft.com/api/explore/v2.1/catalog/datasets/nie-networks-network-faults/records?limit=2|3000
-# TRANSPORT
-tscot-rss-incidents|https://trafficscotland.org/rss/feeds/currentincidents.aspx|3000
-tscot-rss-roadworks|https://trafficscotland.org/rss/feeds/roadworks.aspx|1500
-tscot-gov-rss|https://www.traffic.gov.scot/rss/feeds/currentincidents.aspx|1500
-nh-legacy-unplanned|http://hatrafficinfo.dft.gov.uk/feeds/datex/England/UnplannedEvent/content.xml|1500
-nh-rss-page|https://nationalhighways.co.uk/travel-updates/traffic-information-rss-feeds/|3000
-twni-incidents|https://rss.trafficwatchni.com/trafficwatchni_incidents_rss.xml|4000
-twni-terms|https://trafficwatchni.com/twni/terms-and-conditions|3000
-dfi-ttr-item|https://www.arcgis.com/sharing/rest/content/items/bbc314710f674d2f93620acc8b26922b?f=json|4000
-dfi-ttr-hub|https://hub.arcgis.com/api/v3/datasets/bbc314710f674d2f93620acc8b26922b|4000
-tfl-rail-status|https://api.tfl.gov.uk/Line/Mode/tube,overground,elizabeth-line,dlr,tram/Status|1500
+# batch 2
+nswws-layer0-full|https://services.arcgis.com/Lq3V5RFuTBC9I7kv/arcgis/rest/services/Met_Office_National_Severe_Weather_Warning_Service_Live/FeatureServer/0?f=json|60000
+nswws-layers|https://services.arcgis.com/Lq3V5RFuTBC9I7kv/arcgis/rest/services/Met_Office_National_Severe_Weather_Warning_Service_Live/FeatureServer/layers?f=json|4000
+nswws-count|https://services.arcgis.com/Lq3V5RFuTBC9I7kv/arcgis/rest/services/Met_Office_National_Severe_Weather_Warning_Service_Live/FeatureServer/0/query?where=1%3D1&returnCountOnly=true&f=json|300
+twni-roadworks|https://rss.trafficwatchni.com/trafficwatchni_roadworks_rss.xml|2500
+twni-events|https://rss.trafficwatchni.com/trafficwatchni_events_rss.xml|1500
+dfi-hydromet-index|https://www.hydrometcloud.de/Rivers_Agency/index.jsp|3000
+dfi-hydromet-root|https://www.hydrometcloud.de/Rivers_Agency/|3000
+dfi-network-page|https://www.infrastructure-ni.gov.uk/articles/dfi-rivers-water-level-network|6000
+sgd-home|https://www.smartgriddashboard.com/|4000
+sgd-api-chart|https://www.smartgriddashboard.com/api/chart/?region=NI&chartType=demand&dateRange=day&dateFrom=14-Dec-2026&dateTo=14-Dec-2026&areas=demandactual|2500
+sgd-legacy-demand|https://www.smartgriddashboard.com/DashboardService.svc/data?area=demandActual&region=NI&datefrom=14-Dec-2026&dateto=15-Dec-2026|1500
+sgd-api-chart2|https://www.smartgriddashboard.com/api/chart/?region=NI&chartType=default&dateRange=day&dateFrom=14-Dec-2026&dateTo=14-Dec-2026&areas=demandactual,windactual|2500
+ea-tide-stations|https://environment.data.gov.uk/flood-monitoring/id/stations?type=TideGauge&_view=full&_limit=200|400000
