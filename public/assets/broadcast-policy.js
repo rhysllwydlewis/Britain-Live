@@ -28,6 +28,24 @@ const BroadcastPolicy=(()=>{
   return 30000;
  }
  function progress(elapsed,duration){return Number.isFinite(elapsed)&&Number.isFinite(duration)&&duration>0?Math.max(0,Math.min(1,elapsed/duration)):0;}
+ function incidentHeadline(e){
+  const name=String(e?.name??'').trim().replace(/\s+/g,' ');
+  switch(e?.topic){
+   case 'powercuts':
+    if(!name||name===e.company)return 'Power cut reported'+(e.company?' by '+e.company:'');
+    return /\bpower\s*(?:cut|outage)\b/i.test(name)?name:'Power cut in '+name;
+   case 'quake':{
+    const type=Number.isFinite(e.magnitude)?'Magnitude '+e.magnitude.toFixed(1)+' earthquake':'Earthquake';
+    return name?type+' — '+name:type+' reported';
+   }
+   case 'flood':{
+    const type=e.severity===1?'Severe flood warning':'Flood warning';
+    return name?type+' — '+name:type+' issued';
+   }
+   case 'sewage':return name?'Storm overflow reported — '+name:'Storm overflow reported';
+   default:return name||'New incident report';
+  }
+ }
  const incidentGapMs=5000;
  function select(queue,{focus=null,held=false,cooling=false}={}){
   if(focus||cooling)return null;
@@ -35,6 +53,6 @@ const BroadcastPolicy=(()=>{
   // A major report may override an operator hold, never another report or the gap.
   return urgent||(!held?queue[0]||null:null);
  }
- return {scenes,maxCategories,major,eligible,refresh,ordered,duration,select,incidentGapMs,progress};
+ return {scenes,maxCategories,major,eligible,refresh,ordered,duration,select,incidentGapMs,progress,incidentHeadline};
 })();
 if(typeof module!=='undefined')module.exports=BroadcastPolicy;

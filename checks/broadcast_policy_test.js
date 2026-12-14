@@ -23,3 +23,10 @@ assert.equal(p.refresh({...e,detectedAt:new Date(now-601000).toISOString()},feed
 console.log('Broadcast policy: cap, adaptive/fixed durations, current severity, holds, fairness, expiry and restoration passed');
 
 assert.equal(p.progress(15000,30000),.5);assert.equal(p.progress(36000,72000),.5);assert.equal(p.progress(-10,30000),0);assert.equal(p.progress(50000,30000),1);assert.equal(p.progress(0,0),0);assert.equal(p.progress(NaN,30000),0);
+
+assert.equal(p.incidentHeadline({topic:'powercuts',name:'Cardiff',company:'National Grid'}),'Power cut in Cardiff');
+assert.equal(p.incidentHeadline({topic:'powercuts',name:'UK Power Networks',company:'UK Power Networks'}),'Power cut reported by UK Power Networks');
+assert.equal(p.incidentHeadline({topic:'powercuts',name:'Power cut in Cardiff'}),'Power cut in Cardiff');
+assert.equal(p.incidentHeadline({topic:'quake',name:'North Wales',magnitude:2.4}),'Magnitude 2.4 earthquake — North Wales');
+assert.equal(p.incidentHeadline({topic:'flood',name:'River Severn',severity:1}),'Severe flood warning — River Severn');
+assert.equal(p.incidentHeadline({topic:'sewage',name:'River Taff'}),'Storm overflow reported — River Taff');

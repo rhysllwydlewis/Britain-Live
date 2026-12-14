@@ -241,7 +241,8 @@ with sync_playwright() as p:
  assert recovery.locator('#breakingOverlay').is_visible()
  assert not recovery.locator('.header-topics').is_visible()
  assert recovery.locator('#breakingCategory').inner_text()=='Earthquakes'
- assert recovery.locator('#breakingTitle').inner_text()==ev['name']
+ assert recovery.locator('.breaking-tag').inner_text()=='NEW INCIDENT'
+ assert recovery.locator('#breakingTitle').inner_text()=='Magnitude 2.4 earthquake — '+ev['name']
  saved_fraction=recovery.evaluate('suspendedTour.elapsed/suspendedTour.duration')
  recovery.evaluate('started=performance.now()-duration*.5;updateCategoryProgress()')
  assert recovery.evaluate('Math.abs(new DOMMatrix(getComputedStyle(document.querySelector("#breakingOverlay"),"::after").transform).a-.5)<.02')
@@ -278,13 +279,15 @@ with sync_playwright() as p:
  recovery.evaluate('started=performance.now()-duration-10')
  wait_for(recovery,'!changing && !focus && scene==="overview"')
  stamp3=server.now()
- cut=dict(id='new-powercut',name='TEST — Yorkshire power cut',company='Northern Powergrid',customers=250,lat=53.8,lon=-1.1,time=stamp3,topic='powercuts',eventId='powercuts:new-powercut:'+stamp3,detectedAt=stamp3)
+ cut=dict(id='new-powercut',name='TEST — Cardiff',company='Northern Powergrid',customers=250,lat=53.8,lon=-1.1,time=stamp3,topic='powercuts',eventId='powercuts:new-powercut:'+stamp3,detectedAt=stamp3)
  fresh['feeds']['powercuts']['rows'].append({k:v for k,v in cut.items() if k not in ('topic','eventId','detectedAt')})
  fresh['feeds']['powercuts']['fetchedAt']=stamp3
  fresh['events']=[cut]
  recovery.evaluate('poll()')
  wait_for(recovery,'!changing && focus?.id==="new-powercut" && scene==="energy"',timeout=8500)
  assert recovery.evaluate('started-lastIncidentEndedAt>=5000')
+ assert recovery.locator('#breakingTitle').inner_text()=='Power cut in TEST — Cardiff'
+ assert recovery.locator('#breakingCategory').inner_text()=='Energy & Power'
  assert '250' in recovery.locator('#summary').inner_text()
  recovery.screenshot(path=str(out/'powercut-interruption.png'))
  recovery.evaluate('started=performance.now()-duration-10')

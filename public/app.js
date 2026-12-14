@@ -71,8 +71,8 @@ function renderHeader(){
  const overlay=$('breakingOverlay');overlay.hidden=!focus;
  if(focus){
   $('breakingCategory').textContent=config[scene][0];
-  $('breakingTitle').textContent=focus.name||'New incident report';
-  $('breakingMeta').textContent=(focus.escalated?'Escalated report':major(focus)?'Major report':'New report')+' · '+when(focus.time);
+  $('breakingTitle').textContent=BroadcastPolicy.incidentHeadline(focus);
+  $('breakingMeta').textContent=(focus.escalated?'Escalated report':major(focus)?'Major report':'Reported')+' · '+when(focus.time);
  }else{$('breakingTitle').textContent='';$('breakingCategory').textContent='';$('breakingMeta').textContent='';}
 }
 function render(){labelLayoutAt=-Infinity;document.querySelector('.right').dataset.view=focus?'incident':scene;renderHeader();renderContext();let f=feed(scene),r=rows(scene),c=config[scene];$('eyebrow').textContent=focus?(major(focus)?'MAJOR REPORT':'NEW REPORT'):c[0].toUpperCase();document.querySelector('.right').classList.toggle('major-report',major(focus));$('title').textContent=focus?String(focus.name||'Reported incident').slice(0,95):c[1];$('mapmode').textContent=focus?(major(focus)?'MAJOR REPORT · SPOTLIGHT':'INCIDENT SPOTLIGHT'):c[0].toUpperCase();document.querySelector('.map').dataset.major=String(major(focus));document.querySelector('.right').style.setProperty('--scene-tone',c[2]);$('maptitle').textContent=focus?focus.name:(regionalName||'United Kingdom');$('mapnote').textContent=focus?when(focus.time):regionalDetail|| (scene==='weather'?'Wind estimates and precipitation':scene==='air'?'European AQI at sampled locations':scene==='sewage'?'Indicative monitor reports · '+coverageLabel():scene==='quake'?'BGS reports in and around the UK':scene==='flood'?'Published flood alerts · mapped where possible':'');
