@@ -348,6 +348,8 @@ FEEDS.update(create_feeds(js,iso,num,txt,point,fetch=fetch))
 from extensions import create_feeds as create_extensions
 from operations import authorized, control, set_control, report as ops_report, started as ops_started, finished as ops_finished, scheduled as ops_scheduled, worker_health
 FEEDS.update(create_extensions(js,fetch,rss,iso,num,txt,point))
+from waze_traffic import create_feed as create_waze_feed
+FEEDS.update(create_waze_feed(js,iso,num,txt,point))
 
 if os.getenv('ENABLE_RAINVIEWER','1')=='1':
     FEEDS['radar']=(radar,600,1800,'Weather data by RainViewer · https://www.rainviewer.com/ · past radar frames')
