@@ -16,7 +16,7 @@ rows={'weather':weather,'weather_grid':grid,'air':[dict(x,index=22+i%20,pm25=6+i
 rows['sewage']=[dict(id='test-overflow-'+str(i),name='TEST — '+name+' watercourse',lat=51.5+i*.03,lon=-3.2,time=None if name=='Welsh Water' else now,publicationTime=now if name=='Welsh Water' else None,updated=now,status=1,company=name,detail=name) for i,name in enumerate(server.OVERFLOW_PROVIDERS)]
 for k,r in rows.items():data['feeds'][k]={'rows':r,'status':'available','count':len(r),'source':server.FEEDS[k][3],'fetchedAt':now,'history':[{'value':(server.history_value(k,r) or 0)+({'weather':2.8,'air':4,'flood':1,'quake':1,'sewage':2}.get(k,1))*((11-i)/11)*math.sin(i*.6+len(k)) if k in ('weather','air') else max(0,round((server.history_value(k,r) or 0)+({'flood':2,'quake':1,'sewage':3}.get(k,1))*((11-i)/11)*math.sin(i*.5+len(k)))),'time':(dt.datetime.now(dt.timezone.utc)-dt.timedelta(minutes=(11-i)*15)).isoformat()} for i in range(12)]}
 data['feeds']['sewage']['configuredProviders']=list(server.OVERFLOW_PROVIDERS)
-data['feeds']['sewage']['coverage']={n:{'status':'available','monitors':1,'active':sum(r['status']==1 and r['company']==n for r in rows['sewage'])} for n in server.OVERFLOW_PROVIDERS}
+data['feeds']['sewage']['coverage']={n:{'status':'available','monitors':1,'known':1,'active':sum(r['status']==1 and r['company']==n for r in rows['sewage'])} for n in server.OVERFLOW_PROVIDERS}
 
 # Labelled energy fixtures use the same normalized schema as production.
 def er(k,rr):data['feeds'][k]={'rows':rr,'status':'available','source':server.FEEDS[k][3],'fetchedAt':now,'history':[]}
@@ -161,6 +161,7 @@ with sync_playwright() as p:
  assert '1 withheld' in page.locator('#detail').inner_text()
  assert '(planned)' in page.locator('#detail').inner_text()
  assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2')
+ assert 'partial data' in page.locator('#feedstatus').inner_text()
  page.screenshot(path=str(out/'energy-reconciliation.png'))
  page.evaluate("""() => {
   data.feeds.powercuts.coverage['National Grid Electricity Distribution'].status='stale';render();
