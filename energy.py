@@ -1,5 +1,7 @@
 """Official energy feeds. Independent polling and timestamp validation; GB, not UK totals."""
 import datetime as dt
+import csv, io
+from reconciliation import reconcile
 from concurrent.futures import ThreadPoolExecutor
 import urllib.parse as u
 
@@ -10,6 +12,10 @@ NPG='https://northernpowergrid.opendatasoft.com/api/explore/v2.1/catalog/dataset
 OPERATORS=('UK Power Networks','Northern Powergrid','National Grid Electricity Distribution','SSEN','SP Energy Networks','Electricity North West','NIE Networks')
 NGED='https://connecteddata.nationalgrid.co.uk/api/3/action/'
 NGED_RESOURCE='292f788f-4339-455b-8cc0-153e14509d4d'
+NGED_DETAIL_RESOURCE='a1365982-4e05-463c-8304-8323a2ba0ccd'
+NGED_DOWNLOAD='https://connecteddata.nationalgrid.co.uk/dataset/d6672e1e-c684-4cea-bb78-c7e5248b62a2/resource/'
+NGED_CSV=NGED_DOWNLOAD+NGED_RESOURCE+'/download/power_outage_ext.csv'
+NGED_DETAIL_CSV=NGED_DOWNLOAD+NGED_DETAIL_RESOURCE+'/download/live_detailed_power_cuts.csv'
 SSEN='https://external.distribution.prd.ssen.co.uk/opendataportal-prd/v4/api/getallfaults'
 OUTAGE_SOURCES=((OPERATORS[0],UKPN),(OPERATORS[1],NPG),(OPERATORS[2],NGED),(OPERATORS[3],SSEN))
 FUELS={'BIOMASS','CCGT','COAL','INTELEC','INTEW','INTFR','INTGRNL','INTIFA2','INTIRL','INTNED','INTNEM','INTNSL','INTVKL','NPSHYD','NUCLEAR','OCGT','OIL','OTHER','PS','WIND'}
@@ -32,7 +38,7 @@ def window(minutes):
     end=dt.datetime.now(UTC)
     return {'from':(end-dt.timedelta(minutes=minutes)).isoformat(),'to':end.isoformat()}
 
-def create_feeds(js,iso,num,txt,point):
+def create_feeds(js,iso,num,txt,point,fetch=None):
     def request(base,path='',params=None):
         return js(base+path+('?' + u.urlencode(params) if params else ''))
     def records(raw):
@@ -184,33 +190,79 @@ def create_feeds(js,iso,num,txt,point):
         meta=request(NGED,'package_show',{'id':'live-power-cuts'})
         if meta.get('success') is not True:raise ValueError('NGED metadata not available')
         resources=(meta.get('result') or {}).get('resources') or []
-        resource=next((x for x in resources if x.get('id')==NGED_RESOURCE),{})
-        stamp=iso(resource.get('last_modified'))
-        if not fresh(stamp,OUTAGE_MAX_AGE):raise ValueError('NGED dataset overdue')
-        raw=[];expected=None;offset=0
-        while True:
-            payload=request(NGED,'datastore_search',{'resource_id':NGED_RESOURCE,'limit':100,'offset':offset})
-            if payload.get('success') is not True:raise ValueError('NGED datastore unavailable')
-            page=payload.get('result') or {};items=page.get('records');total=page.get('total')
-            if not isinstance(items,list) or type(total) is not int or not 0<=total<=5000 or page.get('total_was_estimated') is True:raise ValueError('NGED invalid pagination')
-            if expected is None:expected=total
-            if total!=expected or len(raw)+len(items)>expected:raise ValueError('NGED changed during pagination')
-            raw.extend(items)
-            if len(raw)==expected:break
-            if not items:raise ValueError('NGED incomplete data')
-            offset+=len(items)
-        out={}
-        for x in raw:
-            i=txt(x.get('Incident ID'));t=iso(x.get('Start Time'));updated=iso(x.get('Upload Date'));n=num(x.get('Confirmed Off'));status=txt(x.get('Status')).lower()
-            if not i or not t or not fresh(updated,OUTAGE_MAX_AGE) or n is None or n<0 or n!=int(n) or status not in ('in progress','awaiting','complete','completed','restored','closed','cancelled'):raise ValueError('NGED invalid or overdue incident')
-            if status not in ('in progress','awaiting') or n==0:continue
-            if dt.datetime.fromisoformat(t)>dt.datetime.now(UTC)+dt.timedelta(seconds=120):continue
-            coord=point(x.get('Location Latitude'),x.get('Location Longitude'))
-            row={'id':'NGED:'+i,'name':txt(x.get('Region')) or 'National Grid Electricity Distribution','company':OPERATORS[2],'customers':int(n),'time':t,'updated':updated,'etr':iso(x.get('ETR')),'detail':'NGED confirmed off supply','countBasis':'confirmed'}
-            if coord:row.update(lat=round(coord['lat'],2),lon=round(coord['lon'],2))
-            if i in out:raise ValueError('NGED duplicate incident identity')
-            out[i]=row
-        return list(out.values()),[],stamp
+        stamps={x.get('id'):iso(x.get('last_modified')) for x in resources}
+        def load_json(resource):
+            raw=[];expected=None;offset=0
+            while True:
+                payload=request(NGED,'datastore_search',{'resource_id':resource,'limit':100,'offset':offset})
+                if payload.get('success') is not True:raise ValueError('NGED datastore unavailable')
+                page=payload.get('result') or {};items=page.get('records');total=page.get('total')
+                if not isinstance(items,list) or type(total) is not int or not 0<=total<=5000 or page.get('total_was_estimated') is True:raise ValueError('NGED invalid pagination')
+                if expected is None:expected=total
+                if total!=expected or len(raw)+len(items)>expected:raise ValueError('NGED changed during pagination')
+                raw.extend(items)
+                if len(raw)==expected:break
+                if not items:raise ValueError('NGED incomplete data')
+                offset+=len(items)
+            return raw
+        def load_csv(url,detailed):
+            raw=fetch(url)
+            if not isinstance(raw,bytes):raise ValueError('Expected CSV bytes')
+            reader=csv.DictReader(io.StringIO(raw.decode('utf-8-sig')))
+            needed=({'upload_date','fault_id','confirmed_off','status','date_of_reported_fault','licence_area','planned'} if detailed else {'Upload Date','Incident ID','Confirmed Off','Status','Start Time','Region','Planned'})
+            if not needed.issubset(reader.fieldnames or []):raise ValueError('NGED unexpected CSV schema')
+            rows=list(reader)
+            if len(rows)>5000 or any(None in x or any(v is None for v in x.values()) for x in rows):raise ValueError('NGED invalid CSV record')
+            return rows
+        def normalize(raw,detailed,stamp):
+            # Upload date is the snapshot observation timestamp, not the fault's start.
+            # No published row timestamp means no evidence that an empty datastore is current.
+            if not raw:raise ValueError('Empty NGED snapshot has no content timestamp')
+            out={};at=dt.datetime.now(UTC)
+            for x in raw:
+                if not isinstance(x,dict):raise ValueError('NGED malformed row')
+                i=txt(x.get('fault_id' if detailed else 'Incident ID'))
+                t=iso(x.get('date_of_reported_fault' if detailed else 'Start Time'))
+                updated=iso(x.get('upload_date' if detailed else 'Upload Date'))
+                n=num(x.get('confirmed_off' if detailed else 'Confirmed Off'))
+                status=txt(x.get('status' if detailed else 'Status')).lower()
+                planned=txt(x.get('planned' if detailed else 'Planned')).lower()
+                if not i or not t or not fresh(updated,OUTAGE_MAX_AGE) or n is None or n<0 or n!=int(n) or status not in ('in progress','awaiting','emergency','complete','completed','restored','closed','cancelled') or planned not in ('','true','false'):raise ValueError('NGED invalid or overdue incident')
+                if i in out:raise ValueError('NGED duplicate incident identity')
+                is_planned=planned=='true'
+                state='inactive' if status in ('complete','completed','restored','closed','cancelled') else 'active' if n>0 else 'no_confirmed'
+                if dt.datetime.fromisoformat(t)>at+dt.timedelta(seconds=120):state='inactive'
+                if is_planned and detailed:
+                    a=iso(x.get('planned_outage_start_date'));b=iso(x.get('planned_outage_end_date'))
+                    if not a or not b or not a<=at.isoformat()<=b:state='inactive'
+                coord=point(x.get('location_latitude' if detailed else 'Location Latitude'),x.get('location_longitude' if detailed else 'Location Longitude'))
+                row={'id':'NGED:'+i,'name':txt(x.get('licence_area' if detailed else 'Region')) or OPERATORS[2],'company':OPERATORS[2],'customers':int(n),'time':t,'updated':updated,'etr':iso(x.get('etr' if detailed else 'ETR')),'detail':'NGED planned outage' if is_planned else 'NGED confirmed off supply','countBasis':'confirmed','state':state,'planned':is_planned}
+                if coord:row.update(lat=round(coord['lat'],2),lon=round(coord['lon'],2))
+                out[i]=row
+            return list(out.values())
+        def source(label,resource,detailed,url=None):
+            try:
+                stamp=stamps.get(resource)
+                if not fresh(stamp,OUTAGE_MAX_AGE):raise ValueError('NGED dataset metadata overdue')
+                raw=load_csv(url,detailed) if url else load_json(resource)
+                rows=normalize(raw,detailed,stamp)
+                return label,rows,{'status':'available','records':len(rows),'updated':max(r['updated'] for r in rows)}
+            except Exception as exc:
+                return label,None,{'status':'unavailable','reason':str(exc)[:120]}
+        specs=[('standard JSON',NGED_RESOURCE,False,None),('detailed JSON',NGED_DETAIL_RESOURCE,True,None)]
+        if fetch is not None:specs.extend([('standard CSV',NGED_RESOURCE,False,NGED_CSV),('detailed CSV',NGED_DETAIL_RESOURCE,True,NGED_DETAIL_CSV)])
+        available={};evidence={}
+        with ThreadPoolExecutor(max_workers=len(specs)) as pool:
+            for label,rows,info in pool.map(lambda args:source(*args),specs):
+                evidence[label]=info
+                if rows is not None:available[label]=rows
+        if not available:raise ValueError('No current NGED source snapshots: '+str(evidence)[:300])
+        merged,withheld=reconcile(available)
+        # Keep source-level conflicts visible. Never sum customer counts across sources.
+        active=[r for r in merged if r['state']=='active']
+        stamp=max(r['updated'] for r in evidence.values() if r['status']=='available')
+        stats={'sources':evidence,'availableSources':len(available),'matched':sum(r['sourceEvidence']['status']=='matched' for r in active),'singleSource':sum(r['sourceEvidence']['status']=='single_source' for r in active),'conflicting':sum(r['sourceEvidence']['status']=='conflicting' for r in active),'withheld':len(withheld),'withheldRecords':withheld,'planned':sum(r['planned'] for r in active),'publisher':'NGED','independentPublishers':1}
+        return active,[],stamp,stats
     def ssen_outages():
         payload=request(SSEN)
         stamp=iso(payload.get('timestampUtc'));items=payload.get('faults')
@@ -236,10 +288,11 @@ def create_feeds(js,iso,num,txt,point):
     def outages():
         def provider(name,base):
             try:
-                if name==OPERATORS[2]:rr,resolutions,stamp=nged_outages()
+                reconciliation=None
+                if name==OPERATORS[2]:rr,resolutions,stamp,reconciliation=nged_outages()
                 elif name=='SSEN':rr,resolutions,stamp=ssen_outages()
                 else:raw,stamp=ods(base);rr,resolutions=normalize_outages(name,raw,stamp)
-                return name,rr,resolutions,{'status':'available','customers':sum(x['customers'] for x in rr),'incidents':len(rr),'updated':stamp,'countBasis':'reported' if name=='SSEN' else 'confirmed'}
+                return name,rr,resolutions,{'status':'available','customers':sum(x['customers'] for x in rr),'incidents':len(rr),'updated':stamp,'countBasis':'reported' if name=='SSEN' else 'confirmed',**({'reconciliation':reconciliation} if reconciliation is not None else {})}
             except Exception as exc:
                 print(name,'power-cut feed:',str(exc)[:160],flush=True)
                 return name,[],[],{'status':'unavailable','customers':None,'incidents':None}
