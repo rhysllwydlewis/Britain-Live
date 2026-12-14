@@ -176,3 +176,43 @@ class EnergyTests(unittest.TestCase):
   self.assertEqual(next(x for x in a['rows'] if x['company']=='SSEN')['countBasis'],'reported')
   b=run(old);self.assertEqual(b['coverage'][energy.OPERATORS[2]]['status'],'unavailable')
   self.assertEqual(sum(x['customers'] for x in b['rows']),130)
+
+
+ def test_multi_source_nged_reconciliation(self):
+  import datetime as dt
+  import csv,io
+  stamp=server.now();older=(dt.datetime.now(server.UTC)-dt.timedelta(minutes=5)).isoformat();stale=(dt.datetime.now(server.UTC)-dt.timedelta(days=2)).isoformat()
+  def standard(i,n,updated=stamp,status='In Progress'):
+   return {'Incident ID':i,'Start Time':older,'Upload Date':updated,'Region':'South Wales','Confirmed Off':n,'Status':status,'Planned':'false','Location Latitude':51.5,'Location Longitude':-3.1}
+  def detailed(i,n,updated=stamp,status='In Progress',planned='false'):
+   return {'fault_id':i,'date_of_reported_fault':older,'upload_date':updated,'licence_area':'South Wales','confirmed_off':n,'status':status,'planned':planned,'planned_outage_start_date':older,'planned_outage_end_date':(dt.datetime.now(server.UTC)+dt.timedelta(hours=2)).isoformat(),'location_latitude':51.5,'location_longitude':-3.1}
+  def csv_bytes(rows):
+   b=io.StringIO();w=csv.DictWriter(b,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows);return b.getvalue().encode()
+  def js(url):
+   if 'package_show' in url:return {'success':True,'result':{'resources':[{'id':i,'last_modified':stamp} for i in (energy.NGED_RESOURCE,energy.NGED_DETAIL_RESOURCE)]}}
+   if 'datastore_search' in url:
+    records=[detailed('a',10,stale)] if energy.NGED_DETAIL_RESOURCE in url else [standard('a',10,older),standard('b',15,older),standard('closed',200,older),standard('tie',12)]
+    return {'success':True,'result':{'total':len(records),'records':records}}
+   if '/records' in url:return {'total_count':0,'results':[]}
+   return {'metas':{'default':{'data_processed':stamp}}}
+  def fetch(url):
+   if url==energy.NGED_CSV:return csv_bytes([standard('a',10),standard('b',25),standard('tie',22)])
+   if url==energy.NGED_DETAIL_CSV:return csv_bytes([detailed('a',10),detailed('c',30),detailed('closed',0,status='Complete'),detailed('planned',5,planned='true')])
+   raise ValueError('unexpected URL')
+  a=energy.create_feeds(js,server.iso,server.num,server.txt,server.point,fetch=fetch)['powercuts'][0]()
+  self.assertEqual({r['id']:r['customers'] for r in a['rows']},{'NGED:a':10,'NGED:b':25,'NGED:c':30,'NGED:planned':5})
+  self.assertEqual(a['coverage'][energy.OPERATORS[2]]['customers'],70)
+  ev=a['coverage'][energy.OPERATORS[2]]['reconciliation']
+  self.assertEqual(ev['availableSources'],3);self.assertEqual(ev['matched'],1);self.assertEqual(ev['singleSource'],2);self.assertEqual(ev['conflicting'],1);self.assertEqual(ev['withheld'],1);self.assertEqual(ev['planned'],1)
+  self.assertEqual(ev['sources']['detailed JSON']['status'],'unavailable')
+  self.assertEqual(next(r for r in a['rows'] if r['id']=='NGED:b')['sourceEvidence']['selectedSource'],'standard CSV')
+  self.assertEqual(server.event_candidates('powercuts',[{'customers':100,'planned':True}]),[])
+
+ def test_reconciliation_requires_explicit_identity_and_never_adds_counts(self):
+  from reconciliation import reconcile
+  a={'id':'provider:1','updated':'2026-12-14T10:00:00+00:00','state':'active','customers':100,'planned':False}
+  b={**a,'id':'provider:2','customers':80}
+  rows,withheld=reconcile({'A':[a,b],'B':[a]})
+  self.assertEqual(sum(x['customers'] for x in rows),180);self.assertFalse(withheld)
+  self.assertEqual(rows[0]['sourceEvidence']['status'],'matched');self.assertEqual(rows[1]['sourceEvidence']['status'],'single_source')
+  with self.assertRaises(ValueError):reconcile({'A':[a,a]})
