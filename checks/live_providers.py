@@ -16,6 +16,17 @@ def probe(key,fn):
         response=fn()
         rows=response["rows"] if isinstance(response,dict) else response
         result.update(status="available",rows=len(rows),mapped=sum("lat" in r and "lon" in r for r in rows))
+        if key in ("english_levels","scottish_levels","coastal","marine"):
+            times=sorted(r["time"] for r in rows if r.get("time"))
+            result["oldestObservation"]=times[0] if times else None
+            result["latestObservation"]=times[-1] if times else None
+            result["areaCounts"]={a:sum(r.get("area")==a for r in rows) for a in sorted({r.get("area") for r in rows if r.get("area")})}
+        if key=="sewage":
+            result["monitorFreshness"]={}
+            for name in server.OVERFLOW_PROVIDERS:
+                rr=[r for r in rows if r.get("company")==name]
+                times=sorted(r["updated"] for r in rr if r.get("updated"))
+                result["monitorFreshness"][name]={"rows":len(rr),"known":sum(r.get("status") in (0,1) for r in rr),"newest":times[-1] if times else None}
         if isinstance(response,dict):
             result["coverage"]=response.get("coverage")
             if key in ("sewage","powercuts") and any(x["status"]!="available" for x in result["coverage"].values()):
