@@ -66,6 +66,7 @@ def rss(raw):
             if k=='link' and c.get('href'):
                 if c.get('rel','alternate')!='alternate':continue
                 v=c.get('href').strip()
+            if k=='guid' and kind=='rss':d['_guid_permalink']=c.get('isPermaLink','true').lower()=='true'
             if v or k not in d:d[k]=v
         if not d.get('guid') and d.get('id'):d['guid']=d['id']
         result.append(d)
