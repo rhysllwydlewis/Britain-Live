@@ -23,6 +23,7 @@ def er(k,rr):data['feeds'][k]={'rows':rr,'status':'available','source':server.FE
 series=[{'id':str(i),'time':(dt.datetime.now(dt.timezone.utc)-dt.timedelta(minutes=(7-i)*30)).isoformat(),'value':30+i/2} for i in range(8)]
 er('coastal',[{'id':str(i),'name':n,'lat':lat,'lon':lon,'time':now,'value':v,'unit':'mAOD'} for i,(n,lat,lon,v) in enumerate([('Avonmouth',51.5,-2.7,2.4),('Plymouth',50.4,-4.1,-.6),('Liverpool',53.4,-3,1.9),('Dover',51.1,1.3,.8),('Aberdeen',57.1,-2.1,1.5),('Lerwick',60.1,-1.1,-.1),('Milford Haven',51.7,-5,1.4)])])
 er('marine',[{'id':'wave-'+str(i),'name':n,'lat':lat,'lon':lon,'time':now,'value':v,'period':8.5} for i,(n,lat,lon,v) in enumerate([('Irish Sea',53.7,-5.1,2.1),('Celtic Sea',50.7,-8.2,4.2),('North Channel',55.1,-5.7,1.2)])])
+er('water_resources',[{'id':'test-report','name':'TEST — weekly water resources','time':now,'published':now,'reservoir':66.5,'bans':['Affinity Water – Central region','Thames Water – whole area'],'severe':['Kent'],'drought':['West Midlands'],'nation':'England'}])
 er('scottish_levels',[{'id':'SEPA:1','name':'TEST — Scottish gauge','time':now,'value':.83,'quality':254,'unit':'m','lat':56.2,'lon':-4.2}])
 er('traffic_london',[{'id':'London:test','name':'TEST — London road disruption','time':now,'detail':'Fixture only','url':'https://tfl.gov.uk/traffic/status/','nation':'England (London)','lat':51.5,'lon':-0.12}])
 er('traffic_ni',[{'id':'ni','name':'TEST — road notice','time':now,'detail':'Fixture, not live','url':'https://trafficwatchni.com/twni/traffic-news','nation':'Northern Ireland'}])
