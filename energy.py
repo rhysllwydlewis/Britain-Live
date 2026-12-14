@@ -272,15 +272,21 @@ def create_feeds(js,iso,num,txt,point,fetch=None):
         payload=request(SSEN)
         stamp=iso(payload.get('timestampUtc'));items=payload.get('faults')
         if not fresh(stamp,OUTAGE_MAX_AGE) or not isinstance(items,list) or len(items)>5000:raise ValueError('SSEN fault feed overdue or invalid')
-        out={}
+        out={}; withheld=[]; seen=set()
         for x in items:
             i=txt(x.get('reference'));kind=txt(x.get('type'));status=txt(x.get('jobStatus'));n=num(x.get('customerCount'))
             if not i or not kind or n is None or n<0 or n!=int(n):raise ValueError('SSEN invalid fault record')
+            if i in seen:raise ValueError('SSEN duplicate fault identity')
+            seen.add(i)
             # The published API includes future planned entries. Only report
             # positive-count HV/LV faults with observed active job states.
             if kind=='PSI' or n==0:continue
             # IN was observed on a current positive-count LV record in the live PowerTrack response (14 Dec 2026). Counts remain provider-reported, not confirmed off supply.
-            if kind not in ('HV','LV') or status not in ('A','I','IN','OR'):raise ValueError('SSEN unrecognised positive-count fault state')
+            if kind not in ('HV','LV') or status not in ('A','I','IN','OR'):
+                # Unknown/possibly restored states cannot be assumed active, but
+                # must not take the whole reporting network offline.
+                withheld.append({'id':'SSEN:'+i,'state':status,'type':kind,'reportedCustomers':int(n)})
+                continue
             t=iso(x.get('loggedAtUtc'));loc=x.get('location') or {}
             if not t:raise ValueError('SSEN fault timestamp missing')
             if dt.datetime.fromisoformat(t)>dt.datetime.now(UTC)+dt.timedelta(seconds=120):continue
@@ -289,15 +295,16 @@ def create_feeds(js,iso,num,txt,point,fetch=None):
             if coord:row.update(lat=round(coord['lat'],2),lon=round(coord['lon'],2))
             if i in out:raise ValueError('SSEN duplicate fault identity')
             out[i]=row
-        return list(out.values()),[],stamp
+        if withheld and not out:raise ValueError('SSEN no interpretable positive-count fault states')
+        return list(out.values()),[],stamp,{'withheld':len(withheld),'withheldRecords':withheld}
     def outages():
         def provider(name,base):
             try:
-                reconciliation=None
+                reconciliation=None; quality=None
                 if name==OPERATORS[2]:rr,resolutions,stamp,reconciliation=nged_outages()
-                elif name=='SSEN':rr,resolutions,stamp=ssen_outages()
+                elif name=='SSEN':rr,resolutions,stamp,quality=ssen_outages()
                 else:raw,stamp=ods(base);rr,resolutions=normalize_outages(name,raw,stamp)
-                return name,rr,resolutions,{'status':'available','customers':sum(x['customers'] for x in rr),'incidents':len(rr),'updated':stamp,'countBasis':'reported' if name=='SSEN' else 'confirmed',**({'reconciliation':reconciliation} if reconciliation is not None else {})}
+                return name,rr,resolutions,{'status':'available','customers':sum(x['customers'] for x in rr),'incidents':len(rr),'updated':stamp,'countBasis':'reported' if name=='SSEN' else 'confirmed',**({'reconciliation':reconciliation} if reconciliation is not None else {}),**({'quality':quality,'partial':bool(quality['withheld'])} if quality is not None else {})}
             except Exception as exc:
                 print(name,'power-cut feed:',str(exc)[:160],flush=True)
                 return name,[],[],{'status':'unavailable','customers':None,'incidents':None}
