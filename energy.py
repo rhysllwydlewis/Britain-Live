@@ -187,10 +187,15 @@ def create_feeds(js,iso,num,txt,point,fetch=None):
             raise ValueError('Active outage records overdue')
         return out,resolutions
     def nged_outages():
-        meta=request(NGED,'package_show',{'id':'live-power-cuts'})
-        if meta.get('success') is not True:raise ValueError('NGED metadata not available')
-        resources=(meta.get('result') or {}).get('resources') or []
-        stamps={x.get('id'):iso(x.get('last_modified')) for x in resources}
+        # Metadata is useful diagnostics, but must not take both independent
+        # CSV downloads offline when the CKAN metadata API fails.
+        stamps={}
+        try:
+            meta=request(NGED,'package_show',{'id':'live-power-cuts'})
+            if meta.get('success') is True:
+                resources=(meta.get('result') or {}).get('resources') or []
+                stamps={x.get('id'):iso(x.get('last_modified')) for x in resources}
+        except Exception:pass
         def load_json(resource):
             raw=[];expected=None;offset=0
             while True:
@@ -243,10 +248,10 @@ def create_feeds(js,iso,num,txt,point,fetch=None):
         def source(label,resource,detailed,url=None):
             try:
                 stamp=stamps.get(resource)
-                if not fresh(stamp,OUTAGE_MAX_AGE):raise ValueError('NGED dataset metadata overdue')
+                if not url and not fresh(stamp,OUTAGE_MAX_AGE):raise ValueError('NGED JSON dataset metadata overdue')
                 raw=load_csv(url,detailed) if url else load_json(resource)
                 rows=normalize(raw,detailed,stamp)
-                return label,rows,{'status':'available','records':len(rows),'updated':max(r['updated'] for r in rows)}
+                return label,rows,{'status':'available','records':len(rows),'updated':max(r['updated'] for r in rows),'metadataUpdated':stamp}
             except Exception as exc:
                 return label,None,{'status':'unavailable','reason':str(exc)[:120]}
         specs=[('standard JSON',NGED_RESOURCE,False,None),('detailed JSON',NGED_DETAIL_RESOURCE,True,None)]
