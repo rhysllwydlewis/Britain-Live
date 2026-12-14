@@ -21,6 +21,7 @@ data['feeds']['sewage']['coverage']={n:{'status':'available','monitors':1,'known
 # Labelled energy fixtures use the same normalized schema as production.
 def er(k,rr):data['feeds'][k]={'rows':rr,'status':'available','source':server.FEEDS[k][3],'fetchedAt':now,'history':[]}
 series=[{'id':str(i),'time':(dt.datetime.now(dt.timezone.utc)-dt.timedelta(minutes=(7-i)*30)).isoformat(),'value':30+i/2} for i in range(8)]
+er('weather_warnings',[{'id':'NSWWS:test','name':'Amber warning · Wind','level':'Amber','rank':2,'hazard':'Wind','headline':'TEST — fixture warning, not live','areas':'Northern Ireland; Strathclyde','nations':['Scotland','Northern Ireland'],'validFrom':now,'validTo':(dt.datetime.now(dt.timezone.utc)+dt.timedelta(hours=9)).isoformat(),'issued':now,'time':now,'state':'in force','lat':55.0,'lon':-6.0}])
 er('rainfall_ea',[{'id':'EA-rain:test','name':'TEST — Rain gauge','time':now,'lat':52.1,'lon':-1.4,'value':1.2,'period':900,'unit':'mm'}])
 er('quake_induced',[{'id':'induced-test','name':'TEST — induced seismicity','time':now,'lat':56.7,'lon':-4,'magnitude':2.1}]);er('quake_emsc',[{'id':'EMSC:test','name':'TEST — supplementary catalogue','time':now,'lat':56.7,'lon':-4,'magnitude':2.1,'authority':'BGS'}])
 er('coastal',[{'id':str(i),'name':n,'lat':lat,'lon':lon,'time':now,'value':v,'unit':'mAOD'} for i,(n,lat,lon,v) in enumerate([('Avonmouth',51.5,-2.7,2.4),('Plymouth',50.4,-4.1,-.6),('Liverpool',53.4,-3,1.9),('Dover',51.1,1.3,.8),('Aberdeen',57.1,-2.1,1.5),('Lerwick',60.1,-1.1,-.1),('Milford Haven',51.7,-5,1.4)])])
@@ -124,6 +125,8 @@ with sync_playwright() as p:
  page.screenshot(path=str(out/'quake-cross-check.png'))
  page.evaluate('setScene("weather")');wait_for(page,'!changing&&scene==="weather"')
  assert 'EA observed rain' in page.locator('#detail').inner_text()
+ assert 'Met Office weather warnings' in page.locator('#detail').inner_text() and 'Crown copyright' in page.locator('#detail').inner_text(), 'official warnings card missing'
+ assert page.evaluate('[...document.querySelectorAll("#detail .scene-support")].some(e=>e.textContent.includes("Met Office weather warnings")&&getComputedStyle(e).display!=="none")'), 'warnings card hidden by fit'
  assert 'Environment Agency rainfall data' in page.locator('#source').inner_text()
  assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom<=document.querySelector("#source").getBoundingClientRect().top+2')
  page.screenshot(path=str(out/'weather-observed-rain.png'))
@@ -131,6 +134,7 @@ with sync_playwright() as p:
  assert 'limited coverage' in page.locator('#title').inner_text()
  assert 'MET Norway' in page.locator('#source').inner_text()
  assert 'No substituted UK grid' in page.locator('#detail').inner_text()
+ assert 'Met Office weather warnings' in page.locator('#detail').inner_text(), 'warnings must not depend on the model feed'
  page.screenshot(path=str(out/'weather-met-fallback.png'))
  page.evaluate("data.feeds.weather.status='available';delete data.feeds.weather_met;render()")
 
@@ -170,27 +174,30 @@ with sync_playwright() as p:
   assert page.evaluate('typeof Energy.outages==="function" && markerRects.some(r=>r.w>=35)'), ('mapped outage layer missing',panel)
   page.screenshot(path=str(out/f'energy-{panel}.png'))
  assert page.evaluate('Energy.cov()===2 && Energy.renew()===54')
+ # Hold the 15 s background poll while fixture data is mutated in place; a poll landing mid-check
+ # replaced the injected outages on loaded CI runners. Acquired atomically when no poll is in flight.
+ wait_for(page,'!polling && (polling=true)')
  # Stress the real layout with five large outages, including an unmapped report.
  page.evaluate("""() => {
   const f=data.feeds.powercuts;
   f.rows=[...Array(5)].map((_,i)=>({id:'crowd-'+i,name:'Long regional power cut '+i,company:'Northern Powergrid',customers:1500-i*200,lat:53.8+i*.05,lon:-1.1,time:new Date().toISOString()}));
   delete f.rows[4].lat;delete f.rows[4].lon;energyPanel=2;started=performance.now()-24000;render();
  }""")
- page.wait_for_timeout(200)
- assert page.locator('#legend .energy-outage-key').inner_text().find('1 unmapped')>=0
+ # Wait for the rendered legend instead of a fixed 200 ms sleep (slow CI runners missed it).
+ wait_for(page,"(document.querySelector('#legend .energy-outage-key')?.innerText||'').includes('1 unmapped')")
  assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2')
  assert page.locator('.energy-coverage-note').is_visible()
  page.screenshot(path=str(out/'energy-outages-crowded.png'))
  # Exercise the actual evidence display, not just the previous single-source fixture.
- page.evaluate("""() => {
+ detail_text=page.evaluate("""() => {
   const f=data.feeds.powercuts;
   f.coverage['National Grid Electricity Distribution']={status:'available',customers:1500,incidents:1,reconciliation:{availableSources:2,matched:1,singleSource:0,conflicting:0,withheld:1,planned:1}};
   f.rows[0].company='National Grid Electricity Distribution';f.rows[0].planned=true;
   render();
+  // Read the synchronous render result here: a background poll can replace the injected fixture afterwards.
+  return document.querySelector('#detail').innerText;
  }""")
- assert '2 feeds' in page.locator('#detail').inner_text()
- assert '1 withheld' in page.locator('#detail').inner_text()
- assert '(planned)' in page.locator('#detail').inner_text()
+ assert '2 feeds' in detail_text and '1 withheld' in detail_text and '(planned)' in detail_text, detail_text[:400]
  assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2')
  assert 'partial data' in page.locator('#feedstatus').inner_text()
  page.screenshot(path=str(out/'energy-reconciliation.png'))
@@ -208,6 +215,7 @@ with sync_playwright() as p:
  assert page.evaluate('Energy.outages(performance.now(),true)===0')
  page.screenshot(path=str(out/'energy-outages-stale.png'))
  page.evaluate('data.feeds.powercuts.status="available";render()')
+ page.evaluate('polling=false')
  print('All six energy sub-scenes and actual fixture totals passed',flush=True)
  for extra in ('outlook','coastal','traffic'):
   page.evaluate('k=>setScene(k)',extra);wait_for(page,'k=>!changing&&scene===k',arg=extra)
@@ -222,7 +230,7 @@ with sync_playwright() as p:
   if extra=='traffic':
    page.evaluate('started=performance.now()-22000');wait_for(page,'weatherPhase===2');assert 'London' in page.locator('#title').inner_text();assert 'TfL' in page.locator('#source').inner_text();assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2')
   page.screenshot(path=str(out/(extra+'-second.png')))
- page.evaluate("""()=>{data.feeds.traffic_scotland_works={status:'available',source:'Scottish Road Works Register · OGL v3.0',rows:[{id:'SRWR:test:1',name:'TEST — Scottish works',time:new Date().toISOString(),archiveAt:new Date().toISOString(),lat:56.1,lon:-4.2,impact:'High',status:'Commenced'}]};weatherPhase=3;started=performance.now()-duration*.87;render()}""")
+ page.evaluate("""()=>{data.feeds.traffic_scotland_works={status:'available',source:'Scottish Road Works Register · OGL v3.0',rows:[{id:'SRWR:test:1',name:'TEST — Scottish works',time:new Date().toISOString(),archiveAt:new Date().toISOString(),lat:56.1,lon:-4.2,impact:'High',status:'Commenced'}]};weatherPhase=3;started=performance.now()-duration*3.05/Extras.trafficPhaseCount();render()}""")
  assert 'Scottish registered roadworks' in page.locator('#title').inner_text()
  assert 'not live traffic incidents' in page.locator('#mapnote').inner_text()
  assert 'Scottish Road Works Register' in page.locator('#source').inner_text()

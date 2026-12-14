@@ -7,7 +7,7 @@ class Tests(unittest.TestCase):
  def test_weather(self):
   raw=[{'current':{'time':server.now(),'temperature_2m':8,'wind_speed_10m':10,'wind_direction_10m':270}} for _ in server.SITES]
   with mock.patch.object(server,'js',return_value=raw):
-   rows=server.weather();self.assertEqual(len(rows),30);self.assertEqual(rows[0]['temp'],8);self.assertTrue({'Belfast','Derry','Armagh','Omagh','Enniskillen','Newry','Ballymena','Coleraine'}.issubset({r['name'] for r in rows}))
+   rows=server.weather();self.assertEqual(len(rows),37);self.assertEqual(rows[0]['temp'],8);self.assertTrue({'Belfast','Derry','Armagh','Omagh','Enniskillen','Newry','Ballymena','Coleraine'}.issubset({r['name'] for r in rows}))
  def test_hourly_forecast(self):
   import datetime as dt
   now=dt.datetime.now(server.UTC); times=[(now+dt.timedelta(hours=i)).isoformat() for i in range(-1,8)]

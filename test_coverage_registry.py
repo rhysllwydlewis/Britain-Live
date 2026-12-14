@@ -24,3 +24,11 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(len(rows['weather']['expectedSites']),8)
         self.assertEqual(rows['air']['state'],'unavailable')
         self.assertEqual(rows['outlook']['state'],'unavailable')
+
+    def test_weather_warnings_scope(self):
+        rows={r['id']:r['cells'] for r in build({'weather_warnings':{'status':'available','rows':[]}})['subjects']}
+        self.assertEqual({rows['warnings'][n]['state'] for n in rows['warnings']},{'reporting'})
+        rows={r['id']:r['cells'] for r in build({'weather_warnings':{'status':'stale','rows':None}})['subjects']}
+        self.assertEqual(rows['warnings']['Northern Ireland']['state'],'unavailable')
+        rows={r['id']:r['cells'] for r in build({})['subjects']}
+        self.assertEqual(rows['warnings']['Wales']['state'],'not_configured')
