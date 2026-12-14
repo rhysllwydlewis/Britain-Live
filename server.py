@@ -77,7 +77,7 @@ def point(lat,lon):
     return {'lat':lat,'lon':lon} if lat is not None and lon is not None and 48<=lat<=62 and -13<=lon<=5 else {}
 
 # Fixed sampling sites; these are model estimates, not radar or station observations.
-SITES=[('London',51.51,-.13),('Cardiff',51.48,-3.18),('Belfast',54.60,-5.93),('Edinburgh',55.95,-3.19),('Glasgow',55.86,-4.25),('Manchester',53.48,-2.24),('Birmingham',52.48,-1.90),('Leeds',53.80,-1.55),('Newcastle',54.97,-1.61),('Bristol',51.45,-2.59),('Plymouth',50.38,-4.14),('Norwich',52.63,1.30),('Aberdeen',57.15,-2.09),('Inverness',57.48,-4.23),('Swansea',51.62,-3.94),('Liverpool',53.41,-2.98),('Carlisle',54.89,-2.94),('Lerwick',60.15,-1.15),('Stornoway',58.21,-6.39),('Derry',55.00,-7.32),('Aberystwyth',52.41,-4.08),('Exeter',50.72,-3.53),('Fort William',56.82,-5.11),('Bangor',53.23,-4.13),('Armagh',54.35,-6.65),('Omagh',54.60,-7.30),('Enniskillen',54.34,-7.64),('Newry',54.18,-6.34),('Ballymena',54.86,-6.28),('Coleraine',55.13,-6.67)]
+SITES=[('London',51.51,-.13),('Cardiff',51.48,-3.18),('Belfast',54.60,-5.93),('Edinburgh',55.95,-3.19),('Glasgow',55.86,-4.25),('Manchester',53.48,-2.24),('Birmingham',52.48,-1.90),('Leeds',53.80,-1.55),('Newcastle',54.97,-1.61),('Bristol',51.45,-2.59),('Plymouth',50.38,-4.14),('Norwich',52.63,1.30),('Aberdeen',57.15,-2.09),('Inverness',57.48,-4.23),('Swansea',51.62,-3.94),('Liverpool',53.41,-2.98),('Carlisle',54.89,-2.94),('Lerwick',60.15,-1.15),('Stornoway',58.21,-6.39),('Derry',55.00,-7.32),('Aberystwyth',52.41,-4.08),('Exeter',50.72,-3.53),('Fort William',56.82,-5.11),('Bangor',53.23,-4.13),('Armagh',54.35,-6.65),('Omagh',54.60,-7.30),('Enniskillen',54.34,-7.64),('Newry',54.18,-6.34),('Ballymena',54.86,-6.28),('Coleraine',55.13,-6.67),('Nottingham',52.95,-1.15),('Brighton',50.83,-0.14),('Wrexham',53.05,-3.00),('Llandrindod Wells',52.24,-3.38),('Dumfries',55.07,-3.61),('Dundee',56.46,-2.97),('Kirkwall',58.98,-2.96)]
 GRID=[(f"Grid {lat:.1f},{lon:.1f}",lat,lon) for lat in [49+i*1.5 for i in range(9)] for lon in [-11+i*1.5 for i in range(11)]]
 MODEL_MAX_AGE={'weather':5400,'weather_grid':5400,'air':10800}
 OVERFLOW_MAX_AGE=10800
@@ -342,7 +342,7 @@ def overflow():
     if not any(v['status']=='available' for v in coverage.values()):raise ValueError('All overflow providers unavailable')
     return {'rows':sorted(rows,key=lambda r:r['id']),'coverage':coverage}
 
-FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 30 UK locations'), 'flood':(lambda: floods(include_resolutions=True),300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream (CC BY 4.0) Scottish Water public NRT API and Dŵr Cymru Welsh Water public map • indicative EDM • reporting regions only')}
+FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 37 UK locations'), 'flood':(lambda: floods(include_resolutions=True),300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream (CC BY 4.0) Scottish Water public NRT API and Dŵr Cymru Welsh Water public map • indicative EDM • reporting regions only')}
 
 from energy import create_feeds, source_fresh, SOURCE_MAX_AGE, OUTAGE_MAX_AGE, OPERATORS
 FEEDS.update(create_feeds(js,iso,num,txt,point,fetch=fetch))
@@ -363,6 +363,9 @@ from rainfall import load as load_rainfall
 FEEDS['rainfall_ea']=(lambda:load_rainfall(js,iso,num,txt,point),900,3600,'This uses Environment Agency rainfall data from the real-time data API (Beta) · OGL v3.0 · observed 15-minute totals')
 from seismic import BGS_INDUCED, create_emsc, evidence as seismic_evidence
 FEEDS.update({'quake_induced':(lambda:quakes(BGS_INDUCED),1800,7200,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now(UTC).year)+' · induced seismicity · OGL'),'quake_emsc':(create_emsc(fetch,iso,num,txt,point),1800,7200,'EMSC / SeismicPortal · CC BY 4.0 · regional reports M≥1.5')})
+
+from met_warnings import create_feed as create_warnings, current as current_warnings
+FEEDS.update(create_warnings(js,txt,point))
 
 if os.getenv('ENABLE_RAINVIEWER','1')=='1':
     FEEDS['radar']=(radar,600,1800,'Weather data by RainViewer · https://www.rainviewer.com/ · past radar frames')
@@ -590,6 +593,8 @@ def snapshot():
                 rr=d['rows'] or []
                 if rr and not all(timestamp_current(r.get('archiveAt'),172800,at) for r in rr):status='stale'
                 else:d={**d,'rows':[r for r in rr if r.get('start','')<=at.isoformat()<=r.get('end','')]}
+            if status=='available' and k=='weather_warnings':
+                d={**d,'rows':current_warnings(d['rows'],at)}
             if status=='available' and k=='weather_met':
                 d={**d,'rows':[r for r in d['rows'] or [] if met_fresh(r,at)]}
                 if not d['rows']:status='stale'

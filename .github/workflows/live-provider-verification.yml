@@ -17,6 +17,7 @@ on:
       - 'rainfall.py'
       - 'met_forecast.py'
       - 'scottish_roadworks.py'
+      - 'met_warnings.py'
       - 'waze_traffic.py'
       - 'operations.py'
   workflow_dispatch:

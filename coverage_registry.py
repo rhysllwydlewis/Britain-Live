@@ -37,7 +37,7 @@ def build(feeds):
         return v
     add('weather','Weather model',same('weather','partial','Sampled model locations; not observations') if feeds.get('weather',{}).get('status')=='available' else [cell(('weather_met',),'partial','MET Norway capital-city model sample only; primary unavailable') if any(r.get('name')==capital for r in (feeds.get('weather_met',{}).get('rows') or [])) and feeds.get('weather_met',{}).get('status')=='available' else cell(('weather',),'partial','Primary model unavailable') for capital in ('London','Cardiff','Edinburgh','Belfast')])
     result[-1]['cells']['Northern Ireland']=ni_model('weather','weather_met')
-    add('warnings','Weather warnings',[gap('Official NSWWS not configured') for _ in NATIONS])
+    add('warnings','Weather warnings',same('weather_warnings','reporting','Met Office NSWWS; empty layer means no warnings in force') if 'weather_warnings' in feeds else [gap('Official NSWWS not configured') for _ in NATIONS])
     add('flood','Flood warnings',[cell(('flood',),'reporting','EA warning service; not every watercourse'),gap('NRW not configured'),gap('SEPA warning feed not configured'),gap('No equivalent verified warning feed')])
     add('gauges','River levels',[cell(('english_levels',),'partial','EA inland stage gauges; not flood warnings'),gap('NRW not configured'),cell(('scottish_levels',),'partial','SEPA stage observations; not flood warnings'),gap('DfI gauges not configured')])
     add('quake','Earthquakes',same('quake','reporting','BGS reporting area; detection limits apply'))

@@ -21,6 +21,7 @@ data['feeds']['sewage']['coverage']={n:{'status':'available','monitors':1,'known
 # Labelled energy fixtures use the same normalized schema as production.
 def er(k,rr):data['feeds'][k]={'rows':rr,'status':'available','source':server.FEEDS[k][3],'fetchedAt':now,'history':[]}
 series=[{'id':str(i),'time':(dt.datetime.now(dt.timezone.utc)-dt.timedelta(minutes=(7-i)*30)).isoformat(),'value':30+i/2} for i in range(8)]
+er('weather_warnings',[{'id':'NSWWS:test','name':'Amber warning · Wind','level':'Amber','rank':2,'hazard':'Wind','headline':'TEST — fixture warning, not live','areas':'Northern Ireland; Strathclyde','nations':['Scotland','Northern Ireland'],'validFrom':now,'validTo':(dt.datetime.now(dt.timezone.utc)+dt.timedelta(hours=9)).isoformat(),'issued':now,'time':now,'state':'in force','lat':55.0,'lon':-6.0}])
 er('rainfall_ea',[{'id':'EA-rain:test','name':'TEST — Rain gauge','time':now,'lat':52.1,'lon':-1.4,'value':1.2,'period':900,'unit':'mm'}])
 er('quake_induced',[{'id':'induced-test','name':'TEST — induced seismicity','time':now,'lat':56.7,'lon':-4,'magnitude':2.1}]);er('quake_emsc',[{'id':'EMSC:test','name':'TEST — supplementary catalogue','time':now,'lat':56.7,'lon':-4,'magnitude':2.1,'authority':'BGS'}])
 er('coastal',[{'id':str(i),'name':n,'lat':lat,'lon':lon,'time':now,'value':v,'unit':'mAOD'} for i,(n,lat,lon,v) in enumerate([('Avonmouth',51.5,-2.7,2.4),('Plymouth',50.4,-4.1,-.6),('Liverpool',53.4,-3,1.9),('Dover',51.1,1.3,.8),('Aberdeen',57.1,-2.1,1.5),('Lerwick',60.1,-1.1,-.1),('Milford Haven',51.7,-5,1.4)])])
@@ -124,6 +125,8 @@ with sync_playwright() as p:
  page.screenshot(path=str(out/'quake-cross-check.png'))
  page.evaluate('setScene("weather")');wait_for(page,'!changing&&scene==="weather"')
  assert 'EA observed rain' in page.locator('#detail').inner_text()
+ assert 'Met Office weather warnings' in page.locator('#detail').inner_text() and 'Crown copyright' in page.locator('#detail').inner_text(), 'official warnings card missing'
+ assert page.evaluate('[...document.querySelectorAll("#detail .scene-support")].some(e=>e.textContent.includes("Met Office weather warnings")&&getComputedStyle(e).display!=="none")'), 'warnings card hidden by fit'
  assert 'Environment Agency rainfall data' in page.locator('#source').inner_text()
  assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom<=document.querySelector("#source").getBoundingClientRect().top+2')
  page.screenshot(path=str(out/'weather-observed-rain.png'))
