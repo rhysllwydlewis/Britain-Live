@@ -35,7 +35,7 @@ def load(js,iso,num,txt,point,at=None):
         if isinstance(measures,dict):measures=[measures]
         if not isinstance(measures,list):continue
         for m in measures:
-            if not isinstance(m,dict) or m.get('parameter')!='rainfall' or num(m.get('period'))!=900 or m.get('unitName')!='mm' or m.get('valueType')!='total':continue
+            if not isinstance(m,dict) or m.get('parameter')!='rainfall' or num(m.get('period'))!=900 or m.get('unitName')!='mm' or m.get('valueType') not in (None,'total') or (m.get('valueType') is None and m.get('qualifier')!='Tipping Bucket Raingauge'):continue
             k=measure_id(m.get('@id'))
             if not k:continue
             v=lookup.get(k);inline=pair(m.get('latestReading'))
