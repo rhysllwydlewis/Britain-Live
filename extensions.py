@@ -13,7 +13,10 @@ TWNI_HOSTS=('trafficwatchni.com','www.trafficwatchni.com')
 # incident/roadworks feeds carry no per-item link (opaque guid only); the one URL they
 # supply is the channel link, which is preserved (https, same host and path) as the item URL.
 NI_INCIDENT_MAX_AGE=48*3600
-NI_RESOLVED=re.compile(r'(?i)\b(re-?opened|cleared|has now been cleared|now open)\b')
+# Resolution is only taken from explicit completion wording; any sign of an ongoing or
+# partial restriction keeps the notice current.
+NI_RESOLVED=re.compile(r"(?i)(?:\b(?:has|have)\s+now\s+(?:been\s+)?(?:cleared|re-?opened)\b|\b(?:has|have)\s+been\s+re-?opened\b|\b(?:is|are)\s+now\s+(?:re-?)?open\b|\bre-?opened\b(?=[^a-z]*(?:,|$)))")
+NI_ONGOING=re.compile(r"(?i)\b(?:remains?|still|currently)\s+closed\b|\blanes?\s+remain\b|\bto\s+re-?open\b|\bpartial(?:ly)?\b|\bbut\b[^.]*\bclosed\b|\bbeing\s+cleared\b|\bclosed\s+while\b")
 NI_WORKS_WINDOW=re.compile(r'(?i)from\s+(\d{1,2}:\d{2})\s+on\s+\w+\s+(\d{1,2})(?:st|nd|rd|th)?\s+(\w{3})\w*\s+(\d{4})\s+to\s+(\d{1,2}:\d{2})\s+on\s+\w+\s+(\d{1,2})(?:st|nd|rd|th)?\s+(\w{3})\w*\s+(\d{4})')
 def channel_link(raw):
     try:
@@ -158,7 +161,7 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
             if strict_links:
                 # NI feed retains old and cleared notices; only current, unresolved reports are shown.
                 if not stamp or not -300<=(now-dt.datetime.fromisoformat(stamp)).total_seconds()<=NI_INCIDENT_MAX_AGE:aged+=1;continue
-                if NI_RESOLVED.search(title+' '+detail):resolved+=1;continue
+                if (NI_RESOLVED.search(title) or NI_RESOLVED.search(detail)) and not NI_ONGOING.search(title+' '+detail):resolved+=1;continue
             out[str(key)]={**p,'id':nation+':'+str(key),'name':title[:160],'time':stamp,'detail':detail[:280],'nation':nation,'url':link if safe else None,**({'urlScope':url_scope} if strict_links else {})}
         if entries and not out and aged+resolved<len(entries):raise ValueError(f'Unrecognised traffic feed: {len(entries)} entries, {missing_identity} missing title/identity, {rejected_links} non-approved links; shapes={rejected_link_shapes}')
         return list(out.values())

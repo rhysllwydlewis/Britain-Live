@@ -29,6 +29,20 @@ class NITests(unittest.TestCase):
             with self.assertRaises(ValueError):feeds[k][0]()
         self.assertTrue(all(u.startswith('https://www.smartgriddashboard.com/api/chart/?region=NI&') for u in seen))
         self.assertTrue(any('areas=generationactual' in u for u in seen))
+    def test_midnight_lookback(self):
+        import ni_grid
+        from unittest import mock
+        now=dt.datetime(2026,12,15,0,5,tzinfo=UTC)
+        today={'Rows':[{'EffectiveTime':'15-Dec-2026 00:00:00','FieldName':'SYSTEM_DEMAND','Region':'NI','Value':None}]}
+        yesterday={'Rows':[{'EffectiveTime':'14-Dec-2026 23:45:00','FieldName':'SYSTEM_DEMAND','Region':'NI','Value':640}]}
+        seen=[]
+        def js(u):seen.append(u);return today if '15-Dec-2026' in u else yesterday
+        class FakeDT(dt.datetime):
+            @classmethod
+            def now(cls,tz=None):return now
+        with mock.patch.object(ni_grid.dt,'datetime',FakeDT):
+            rows=ni_grid.create_feeds(js,num)['energy_ni_demand'][0]()
+        self.assertEqual(rows[-1]['value'],640);self.assertEqual(len(seen),2);self.assertIn('14-Dec-2026',seen[1])
     def test_wind_and_clock_change(self):
         now=dt.datetime(2026,7,14,10,15,tzinfo=UTC)
         a={'Region':'NI','FieldName':'WIND_ACTUAL','Effective_Date':'14-Jul-2026 11:00','Value':700}

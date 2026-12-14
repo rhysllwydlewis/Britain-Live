@@ -17,6 +17,16 @@ class NITrafficTests(unittest.TestCase):
         self.assertEqual(len(rows),1)
         self.assertEqual(rows[0]['url'],'https://www.trafficwatchni.com/');self.assertEqual(rows[0]['urlScope'],'feed')
         self.assertTrue(rows[0]['name'].startswith('Belfast'))
+    def test_resolution_requires_explicit_completion(self):
+        fresh=format_datetime(dt.datetime.now(UTC)-dt.timedelta(hours=1))
+        cases=[('A2 Shore Rd - Closed','The road remains closed while debris is being cleared.',True),
+               ('M2 Northbound','One lane has reopened but two lanes remain closed.',True),
+               ('A101 Magherageery Road, Lisburn','The A101 has now reopened West bound and the Eastbound lanes to reopen shortly.',True),
+               ('Ballymena - The A26 Crankill Rd REOPENED, Ballymena','The earlier incident has now been cleared and the road has been reopened.',False),
+               ('M1 East Bound','The earlier traffic collision between J10 and J9 has now been CLEARED.',False)]
+        for title,desc,kept in cases:
+            rows=feeds(incidents([(title,desc,fresh)]))['traffic_ni'][0]()
+            self.assertEqual(bool(rows),kept,title)
     def test_only_old_items_is_valid_empty(self):
         old=format_datetime(dt.datetime.now(UTC)-dt.timedelta(days=10))
         self.assertEqual(feeds(incidents([('A','b',old)]))['traffic_ni'][0](),[])
