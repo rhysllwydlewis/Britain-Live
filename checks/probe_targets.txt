@@ -1,14 +1,9 @@
-# batch 3
-search-hafren-overflow|https://www.arcgis.com/sharing/rest/search?q=Hafren%20Dyfrdwy%20storm%20overflow&f=json&num=50|6000
-search-hd-edm|https://www.arcgis.com/sharing/rest/search?q=%22Hafren%20Dyfrdwy%22%20AND%20(overflow%20OR%20EDM%20OR%20spill)&f=json&num=50|6000
-search-stream-all|https://www.arcgis.com/sharing/rest/search?q=title%3A%22Storm%20Overflow%20Activity%22%20AND%20type%3A%22Feature%20Service%22&f=json&num=100|9000
-search-niwater-edm|https://www.arcgis.com/sharing/rest/search?q=NIWater%20OR%20%22Northern%20Ireland%20Water%22%20overflow&f=json&num=50|6000
-scottish-water-nrt|https://api.scottishwater.co.uk/overflow-event-monitoring/v1/near-real-time|1500
-southern-sample|https://services-eu1.arcgis.com/6qJmARkS2dt2IjVA/arcgis/rest/services/SouthernWater_StormOverflowActivity_PROD_view/FeatureServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&resultRecordCount=3&orderByFields=LastUpdated%20DESC&f=json|3500
-southern-stats|https://services-eu1.arcgis.com/6qJmARkS2dt2IjVA/arcgis/rest/services/SouthernWater_StormOverflowActivity_PROD_view/FeatureServer/0/query?where=1%3D1&outStatistics=%5B%7B%22statisticType%22%3A%22count%22%2C%22onStatisticField%22%3A%22OBJECTID%22%2C%22outStatisticFieldName%22%3A%22n%22%7D%2C%7B%22statisticType%22%3A%22max%22%2C%22onStatisticField%22%3A%22LastUpdated%22%2C%22outStatisticFieldName%22%3A%22newest%22%7D%2C%7B%22statisticType%22%3A%22min%22%2C%22onStatisticField%22%3A%22LastUpdated%22%2C%22outStatisticFieldName%22%3A%22oldest%22%7D%5D&groupByFieldsForStatistics=Status&f=json|3000
-northumbrian-stats|https://services-eu1.arcgis.com/MSNNjkZ51iVh8yBj/arcgis/rest/services/Northumbrian_Water_Storm_Overflow_Activity_2_view/FeatureServer/0/query?where=1%3D1&outStatistics=%5B%7B%22statisticType%22%3A%22count%22%2C%22onStatisticField%22%3A%22OBJECTID%22%2C%22outStatisticFieldName%22%3A%22n%22%7D%2C%7B%22statisticType%22%3A%22max%22%2C%22onStatisticField%22%3A%22LastUpdated%22%2C%22outStatisticFieldName%22%3A%22newest%22%7D%2C%7B%22statisticType%22%3A%22min%22%2C%22onStatisticField%22%3A%22LastUpdated%22%2C%22outStatisticFieldName%22%3A%22oldest%22%7D%5D&groupByFieldsForStatistics=Status&f=json|3000
-sgd-wind|https://www.smartgriddashboard.com/api/chart/?region=NI&chartType=wind&dateRange=day&dateFrom=14-Dec-2026&dateTo=14-Dec-2026&areas=windactual|1500
-sgd-wind-tail|https://www.smartgriddashboard.com/api/chart/?region=NI&chartType=wind&dateRange=day&dateFrom=14-Dec-2026&dateTo=14-Dec-2026&areas=windactual|400000
-sgd-demand-tail|https://www.smartgriddashboard.com/api/chart/?region=NI&chartType=demand&dateRange=day&dateFrom=14-Dec-2026&dateTo=14-Dec-2026&areas=demandactual|400000
-sgd-ni-page|https://www.smartgriddashboard.com/ni/|3000
-sgd-licence|https://www.smartgriddashboard.com/ni/open-data-license/|3000
+# batch 4
+scottish-water-stats|https://api.scottishwater.co.uk/overflow-event-monitoring/v1/near-real-time|3000
+severn-trent-companies|https://services1.arcgis.com/NO7lTIlnxRMMG9Gw/arcgis/rest/services/Severn_Trent_Water_Storm_Overflow_Activity/FeatureServer/0/query?where=1%3D1&outStatistics=%5B%7B%22statisticType%22%3A%22count%22%2C%22onStatisticField%22%3A%22OBJECTID%22%2C%22outStatisticFieldName%22%3A%22n%22%7D%5D&groupByFieldsForStatistics=Company&f=json|2500
+severn-trent-wales|https://services1.arcgis.com/NO7lTIlnxRMMG9Gw/arcgis/rest/services/Severn_Trent_Water_Storm_Overflow_Activity/FeatureServer/0/query?where=Latitude%3E52.0%20AND%20Longitude%3C-3.0&returnCountOnly=true&f=json|300
+sgd-wind-default|https://www.smartgriddashboard.com/api/chart/?region=NI&chartType=default&dateRange=day&dateFrom=14-Dec-2026&dateTo=14-Dec-2026&areas=windactual|600
+sgd-wind-both|https://www.smartgriddashboard.com/api/chart/?region=NI&chartType=wind&dateRange=day&dateFrom=14-Dec-2026&dateTo=14-Dec-2026&areas=windactual,windforecast|600
+sgd-wind-all|https://www.smartgriddashboard.com/api/chart/?region=ALL&chartType=wind&dateRange=day&dateFrom=14-Dec-2026&dateTo=14-Dec-2026&areas=windactual|600
+sgd-generation|https://www.smartgriddashboard.com/api/chart/?region=NI&chartType=generation&dateRange=day&dateFrom=14-Dec-2026&dateTo=14-Dec-2026&areas=generationactual|600
+sgd-legacy-wind|https://www.vargen.smartgriddashboard.com/api/export/202612140000/202612141300/NI/WIND?FORMAT=JSON|600

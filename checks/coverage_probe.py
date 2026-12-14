@@ -20,6 +20,11 @@ for t in targets:
     except Exception as e:
         rec.update(status='error',error=repr(e)[:300]);body=''
     rec['seconds']=round(time.monotonic()-start,1)
+    if body.startswith('{"results":['):
+        try:
+            d=json.loads(body)['results'];keys=sorted({k for r in d for k in r if 'DATETIME' in k})
+            body='rows=%d\n'%len(d)+'\n'.join('%s max=%s min=%s'%(k,max((r.get(k) or '') for r in d),min((r.get(k) for r in d if r.get(k)),default=None)) for k in keys)
+        except Exception:pass
     if 'sharing/rest/search' in url and body.startswith('{'):
         try:
             d=json.loads(body);body='total=%s\n'%d.get('total')+'\n'.join('%s | %s | %s | %s | %s'%(r.get('title'),r.get('type'),r.get('owner'),r.get('url'),r.get('id')) for r in d.get('results',[]))
