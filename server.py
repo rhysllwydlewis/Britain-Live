@@ -205,9 +205,9 @@ def quake_name(title):
     location=re.split(r'(?i),?\s+(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)\b',m.group(1),maxsplit=1)[0].strip(' ,:')
     return re.sub(r',\s*',', ',location) or title
 
-def quakes():
+def quakes(url=BGS):
     out=[]
-    entries=rss(fetch(BGS))
+    entries=rss(fetch(url))
     for r in entries:
         p={}; parts=r.get('point','').split()
         if len(parts)>=2:p=point(*parts[:2])
@@ -355,6 +355,8 @@ FEEDS.update(create_waze_feed(js,iso,num,txt,point))
 from ni_grid import create_feeds as create_ni_feeds
 FEEDS.update(create_ni_feeds(js,num))
 SOURCE_MAX_AGE.update({'energy_ni_demand':60,'energy_ni_wind':60})
+from seismic import BGS_INDUCED, create_emsc, evidence as seismic_evidence
+FEEDS.update({'quake_induced':(lambda:quakes(BGS_INDUCED),1800,7200,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now(UTC).year)+' · induced seismicity · OGL'),'quake_emsc':(create_emsc(fetch,iso,num,txt,point),1800,7200,'EMSC / SeismicPortal · CC BY 4.0 · regional reports M≥1.5')})
 
 if os.getenv('ENABLE_RAINVIEWER','1')=='1':
     FEEDS['radar']=(radar,600,1800,'Weather data by RainViewer · https://www.rainviewer.com/ · past radar frames')
@@ -629,7 +631,7 @@ def snapshot():
             if k in ('flood','sewage','powercuts'):
                 d={**d,'resolutions':[r for r in d.get('resolutions',[]) if status=='available' and timestamp_current(r.get('resolvedAt'),7200) and reporting_provider(k,r,d.get('coverage'))]}
             result[k]={**d,**({'configuredProviders':list(OVERFLOW_PROVIDERS)} if k=='sewage' else {}),'error': 'Upstream request failed' if d.get('error') else None,'status':status,'history':snapshot_history,'count':count(k,d['rows']) if status=='available' and d.get('rows') is not None else None}
-        return {'generatedAt':now(),'feeds':result,'coverageMatrix':build_coverage(result),'events':[e for e in EVENT if (at-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
+        return {'generatedAt':now(),'feeds':result,'coverageMatrix':build_coverage(result),'seismicEvidence':seismic_evidence(result),'events':[e for e in EVENT if (at-dt.datetime.fromisoformat(e['detectedAt'])).total_seconds()<900]}
 
 def broadcast_snapshot(snap):
     # OBS needs active coordinates and exact totals, not thousands of inactive site records.
@@ -644,7 +646,7 @@ def broadcast_snapshot(snap):
             f['latestReportAt']=max((r['time'] for r in rows if r.get('time')),default=None)
             f['rows']=active_rows
         feeds['sewage']=f
-    return {**snap,'feeds':feeds,'coverageMatrix':build_coverage(feeds),'control':control()}
+    return {**snap,'feeds':feeds,'coverageMatrix':build_coverage(feeds),'seismicEvidence':seismic_evidence(feeds),'control':control()}
 
 # Short-lived shared snapshot bounds repeated expiry scans and serialization work
 # for concurrent OBS/browser/health requests. Direct snapshot() remains uncached.
