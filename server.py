@@ -427,6 +427,23 @@ def confirmed_resolutions(k,rows,explicit,previous,coverage,baseline):
         out.append({**old,'resolvedAt':stamp,'resolution':evidence['resolution'],**({'updated':evidence['updated']} if k=='sewage' else {})})
     return out
 
+def reconciled_source_set(coverage):
+    # Track changes in reporting source composition, not only operator coverage.
+    return {(name,label) for name,v in (coverage or {}).items() if v.get('status')=='available'
+            for label,s in v.get('reconciliation',{}).get('sources',{}).items() if s.get('status')=='available'}
+
+def reconciliation_alert_baseline(row,previous,prior=None):
+    evidence=row.get('sourceEvidence')
+    if not evidence:return True
+    old=previous.get('coverage',{}).get(row.get('company'),{}).get('reconciliation',{})
+    # A recovering feed or a previously withheld conflict is not a new incident.
+    if any(x.get('id')==row.get('id') for x in old.get('withheldRecords',[])):return False
+    common={s for s in evidence.get('agreeingSources',[]) if old.get('sources',{}).get(s,{}).get('status')=='available'
+            and source_fresh(old['sources'][s].get('updated'),OUTAGE_MAX_AGE)}
+    if prior and prior.get('sourceEvidence'):
+        common &= set(prior['sourceEvidence'].get('agreeingSources',[]))
+    return bool(common)
+
 def store(k,rows):
     coverage=rows.get('coverage') if isinstance(rows,dict) else None
     explicit=rows.get('resolutions',[]) if isinstance(rows,dict) else []
@@ -448,7 +465,7 @@ def store(k,rows):
                 recent_update=any(e.get('topic')==k and incident_identity(k,e)==incident_identity(k,r) and timestamp_current(e.get('detectedAt'),300) for e in EVENT)
                 updated=eligible_before and material_update(k,prior,r) and not recent_update
                 baseline_ok=(not coverage or previous.get('coverage',{}).get(r.get('company'),{}).get('status')=='available') and reporting_provider(k,r,coverage) and (k!='powercuts' or source_fresh(previous.get('coverage',{}).get(r.get('company'),{}).get('updated'),OUTAGE_MAX_AGE))
-                if (fresh_new or escalation or updated) and baseline_ok and r.get('time') and 'lat' in r and 'lon' in r:
+                if (fresh_new or escalation or updated) and baseline_ok and (k!='powercuts' or reconciliation_alert_baseline(r,previous,prior)) and r.get('time') and 'lat' in r and 'lon' in r:
                     kind='major' if escalation or major_report(k,r) else 'update' if updated else 'new'
                     stamp=now()
                     event_token=token+':major' if escalation else token+':update:'+stamp if updated else token
@@ -465,6 +482,7 @@ def store(k,rows):
         del EVENT[:-50]
         STATE[k]={'rows':rows,'fetchedAt':now(),'error':None,'source':FEEDS[k][3],**({'coverage':coverage} if coverage is not None else {}),**({'resolutions':resolutions} if k in ('flood','sewage','powercuts') else {})}
         if coverage is not None and {n for n,v in coverage.items() if v['status']=='available'} != {n for n,v in previous.get('coverage',{}).items() if v['status']=='available'}: HISTORY[k]=[]
+        if k=='powercuts' and reconciled_source_set(coverage)!=reconciled_source_set(previous.get('coverage')):HISTORY[k]=[]
         if k in MODEL_MAX_AGE and {r['id'] for r in rows}!={r['id'] for r in previous.get('rows') or []}:HISTORY[k]=[]
         h=HISTORY.setdefault(k,[]); h.append({'time':now(),'value':history_value(k,rows)}); del h[:-288]
         persist()
