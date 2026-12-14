@@ -54,6 +54,15 @@ class OperationsTests(unittest.TestCase):
   self.assertEqual(fn()[0]['url'],'https://trafficwatchni.com/twni/traffic-news')
   raw=raw.replace(b'http://trafficwatchni.com/',b'http://trafficwatchni.com.evil.example/')
   with self.assertRaises(ValueError):fn()
+ def test_ni_rejects_partial_and_logs_only_origin(self):
+  raw=b'<rss><channel><item><title>Valid</title><guid>one</guid><link>https://trafficwatchni.com/twni/traffic-news</link></item><item><title>Invalid</title><guid>two</guid><link>https://example.org/private-path?token=hidden</link></item></channel></rss>'
+  fn=extensions.create_feeds(lambda u:{},lambda u:raw,server.rss,server.iso,server.num,server.txt,server.point)['traffic_ni'][0]
+  with self.assertRaises(ValueError) as exc:fn()
+  self.assertIn('https://example.org',str(exc.exception))
+  self.assertNotIn('private-path',str(exc.exception));self.assertNotIn('hidden',str(exc.exception))
+  self.assertIn('1 non-approved links',str(exc.exception))
+  raw=raw.replace(b'https://example.org/private-path?token=hidden',b'https://[broken')
+  with self.assertRaisesRegex(ValueError,'malformed URL'):fn()
  def test_scottish_overflow(self):
   now=dt.datetime.now(server.UTC);stamp=now.isoformat();old=(now-dt.timedelta(hours=4)).isoformat();start=(now-dt.timedelta(minutes=30)).isoformat()
   row={'ASSET_ID':'a','ASSET_NAME':'Example','RECEIVING_WATER':'River','OVERFLOW_STATUS_ID':'13','OVERFLOW_START_DATETIME':start,'OVERFLOW_END_DATETIME':'','LAST_TRANSMITTED_DATETIME':stamp,'DISCHARGE_OVERFLOW_LOCATION_LATITUDE':'55.6','DISCHARGE_OVERFLOW_LOCATION_LONGITUDE':'-4.5'}
