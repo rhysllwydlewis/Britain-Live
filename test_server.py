@@ -192,4 +192,18 @@ class Tests(unittest.TestCase):
   server.store('sewage',{'rows':[{**r,'status':0,'time':stamp}],'coverage':cov})
   self.assertEqual(server.EVENT[-1]['incidentKind'],'resolved')
 
+ def test_tfl_active_road_disruptions(self):
+  from extensions import create_feeds
+  import datetime as dt
+  at=dt.datetime.now(server.UTC)
+  stamp=lambda hours:(at+dt.timedelta(hours=hours)).isoformat()
+  row={'id':'TIMS-1','location':'A1 test','startDateTime':stamp(-1),'endDateTime':stamp(1),'lastModifiedTime':stamp(-0.1),'geography':{'type':'Point','coordinates':[-.12,51.5]},'severity':'Serious','category':'Works','currentUpdate':'Test','isProvisional':False}
+  raw=[row,{**row,'id':'future','startDateTime':stamp(1),'endDateTime':stamp(2)},{**row,'id':'ended','startDateTime':stamp(-2),'endDateTime':stamp(-1)},{**row,'id':'scheduled','recurringSchedules':[{'startTime':stamp(.5),'endTime':stamp(1)}]},{**row,'id':'provisional','isProvisional':True},{**row,'id':'unmapped','geography':None}]
+  def run(payload):
+   return create_feeds(lambda url:payload,server.fetch,server.rss,server.iso,server.num,server.txt,server.point)['traffic_london'][0]()
+  rows=run(raw);self.assertEqual({r['id'] for r in rows},{'London:TIMS-1','London:unmapped'})
+  self.assertEqual(rows[0]['lat'],51.5);self.assertEqual(rows[0]['lon'],-.12);self.assertNotIn('lat',rows[1]);self.assertEqual(run([]),[])
+  with self.assertRaises(ValueError):run({'message':'API failure'})
+  with self.assertRaises(ValueError):run([{'id':'broken'}])
+
 if __name__=='__main__':unittest.main()

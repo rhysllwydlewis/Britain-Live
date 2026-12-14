@@ -23,6 +23,7 @@ def er(k,rr):data['feeds'][k]={'rows':rr,'status':'available','source':server.FE
 series=[{'id':str(i),'time':(dt.datetime.now(dt.timezone.utc)-dt.timedelta(minutes=(7-i)*30)).isoformat(),'value':30+i/2} for i in range(8)]
 er('coastal',[{'id':str(i),'name':n,'lat':lat,'lon':lon,'time':now,'value':v,'unit':'mAOD'} for i,(n,lat,lon,v) in enumerate([('Avonmouth',51.5,-2.7,2.4),('Plymouth',50.4,-4.1,-.6),('Liverpool',53.4,-3,1.9),('Dover',51.1,1.3,.8),('Aberdeen',57.1,-2.1,1.5),('Lerwick',60.1,-1.1,-.1),('Milford Haven',51.7,-5,1.4)])])
 er('marine',[{'id':'wave-'+str(i),'name':n,'lat':lat,'lon':lon,'time':now,'value':v,'period':8.5} for i,(n,lat,lon,v) in enumerate([('Irish Sea',53.7,-5.1,2.1),('Celtic Sea',50.7,-8.2,4.2),('North Channel',55.1,-5.7,1.2)])])
+er('traffic_london',[{'id':'London:test','name':'TEST — London road disruption','time':now,'detail':'Fixture only','url':'https://tfl.gov.uk/traffic/status/','nation':'England (London)','lat':51.5,'lon':-0.12}])
 er('traffic_ni',[{'id':'ni','name':'TEST — road notice','time':now,'detail':'Fixture, not live','url':'https://trafficwatchni.com/twni/traffic-news','nation':'Northern Ireland'}])
 er('traffic',[{'id':str(i),'name':'TEST — trunk road notice '+str(i),'time':now,'detail':'Example published incident — test data only',**({'lat':51.5+i*.05,'lon':-3.2} if i<2 else {})} for i in range(6)])
 er('energy_sites',[{'id':'site','name':'TEST — renewable project','time':now,'lat':54.0,'lon':-2.0,'value':600,'technology':'Wind Onshore'}])
@@ -165,6 +166,8 @@ with sync_playwright() as p:
   page.evaluate('started=performance.now()-15000');wait_for(page,'weatherPhase===1')
   assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2'),extra
   assert page.evaluate('[...document.querySelectorAll(".context-rail")].every(e=>e.scrollHeight<=e.clientHeight+2 && e.scrollWidth<=e.clientWidth+2)'),('extended rail second phase',extra)
+  if extra=='traffic':
+   page.evaluate('started=performance.now()-22000');wait_for(page,'weatherPhase===2');assert 'London' in page.locator('#title').inner_text();assert 'TfL' in page.locator('#source').inner_text();assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2')
   page.screenshot(path=str(out/(extra+'-second.png')))
  ops=b.new_page(viewport={'width':1440,'height':1000});ops.goto(origin+'/ops');ops.locator('#token').fill(os.environ['OPS_TOKEN']);ops.locator('#auth button').click();wait_for(ops,'!document.querySelector("#dashboard").hidden');assert ops.locator('#feeds tr').count()>=10;ops.screenshot(path=str(out/'operations.png'));ops.close()
  page.evaluate('setScene("flood")');wait_for(page,'!changing && scene==="flood"');page.evaluate('started=performance.now()-12000');wait_for(page,'weatherPhase===1 && target.z===2');assert page.locator('#mapnote').inner_text().startswith('Existing warning area');page.evaluate('started=performance.now()-25000');wait_for(page,'weatherPhase===2 && target.z<1');print('existing-event map tour and return passed')
