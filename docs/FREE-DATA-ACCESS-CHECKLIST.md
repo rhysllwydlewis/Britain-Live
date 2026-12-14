@@ -1,6 +1,10 @@
 # Free data access — Rhys's registration checklist
 **Audit date: 14 December 2026.** Companion: [coverage gap analysis](COVERAGE-GAP-ANALYSIS.md). This is a living checklist of identified accounts/access requests, not a claim of exhaustive worldwide providers. No accounts created in this audit; ticked items may be resolved without registration. Do not buy a subscription, begin a paid trial, enter payment details, or accept automatic overage charges. Where a free allowance is capped, enforce a local request/byte budget and stop at the limit. Provider approval and free access are distinct.
 
+## Completion-first registration rule
+
+For launch, register only for products that fill an existing essential functional or geographic gap, not duplicate feeds or enrichment. Prioritize missing NI, Welsh and Scottish hydrometry/warnings, missing power networks, road and rail coverage and missing overflow operators. Met Office warnings are distinct from model forecasts; additional observed weather, air, wave, radar and secondary-provider accounts are conditional on a demonstrated gap or explicit owner requirement. Waze/aggregator accounts are useful only where they fill uncovered roads or repair a failing source. Existing adequate feeds need no alternative registration now. Preserve the options below for post-launch resilience; an unchecked optional item is not a release blocker.
+
 ## P0 — register first (major missing coverage)
 
 **Northern Ireland priority:** NIE Networks, Met Office (UK-wide), DfI hydrometry/TrafficWatchNI, NI Water and SONI. See [NI parity register](NORTHERN-IRELAND-COVERAGE.md) for exact access routes; Translink and DAERA next.
