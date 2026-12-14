@@ -181,8 +181,8 @@ with sync_playwright() as p:
   f.rows=[...Array(5)].map((_,i)=>({id:'crowd-'+i,name:'Long regional power cut '+i,company:'Northern Powergrid',customers:1500-i*200,lat:53.8+i*.05,lon:-1.1,time:new Date().toISOString()}));
   delete f.rows[4].lat;delete f.rows[4].lon;energyPanel=2;started=performance.now()-24000;render();
  }""")
- page.wait_for_timeout(200)
- assert page.locator('#legend .energy-outage-key').inner_text().find('1 unmapped')>=0
+ # Wait for the rendered legend instead of a fixed 200 ms sleep (slow CI runners missed it).
+ wait_for(page,"(document.querySelector('#legend .energy-outage-key')?.innerText||'').includes('1 unmapped')")
  assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2')
  assert page.locator('.energy-coverage-note').is_visible()
  page.screenshot(path=str(out/'energy-outages-crowded.png'))
@@ -228,12 +228,12 @@ with sync_playwright() as p:
   if extra=='traffic':
    page.evaluate('started=performance.now()-duration/Extras.trafficPhaseCount()*2.5');wait_for(page,'weatherPhase===2');assert 'London' in page.locator('#title').inner_text();assert 'TfL' in page.locator('#source').inner_text();assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2')
   page.screenshot(path=str(out/(extra+'-second.png')))
- page.evaluate("""()=>{data.feeds.traffic_scotland_works={status:'available',source:'Scottish Road Works Register · OGL v3.0',rows:[{id:'SRWR:test:1',name:'TEST — Scottish works',time:new Date().toISOString(),archiveAt:new Date().toISOString(),lat:56.1,lon:-4.2,impact:'High',status:'Commenced'}]};weatherPhase=3;started=performance.now()-duration*3.5/Extras.trafficPhaseCount();render()}""")
+ page.evaluate("""()=>{data.feeds.traffic_scotland_works={status:'available',source:'Scottish Road Works Register · OGL v3.0',rows:[{id:'SRWR:test:1',name:'TEST — Scottish works',time:new Date().toISOString(),archiveAt:new Date().toISOString(),lat:56.1,lon:-4.2,impact:'High',status:'Commenced'}]};weatherPhase=3;started=performance.now()-duration*3.05/Extras.trafficPhaseCount();render()}""")
  assert 'Scottish registered roadworks' in page.locator('#title').inner_text()
  assert 'not live traffic incidents' in page.locator('#mapnote').inner_text()
  assert 'Scottish Road Works Register' in page.locator('#source').inner_text()
  page.screenshot(path=str(out/'traffic-scottish-registered.png'))
- page.evaluate('started=performance.now()-duration*4.5/Extras.trafficPhaseCount()');wait_for(page,'weatherPhase===4')
+ page.evaluate('started=performance.now()-duration*4.05/Extras.trafficPhaseCount()');wait_for(page,'weatherPhase===4')
  assert 'Northern Ireland registered roadworks' in page.locator('#title').inner_text() and 'DfI Traffic Information and Control Centre' in page.locator('#source').inner_text()
  assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2') and page.evaluate('[...document.querySelectorAll(".context-rail")].every(e=>e.scrollHeight<=e.clientHeight+2)')
  page.screenshot(path=str(out/'traffic-ni-roadworks.png'))
