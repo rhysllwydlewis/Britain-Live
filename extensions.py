@@ -96,7 +96,7 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
     def road_feed(url,nation,strict_links=False):
         raw=fetch(url);root=ET.fromstring(raw)
         if root.tag.split('}')[-1].lower()=='rss' and not any(c.tag.split('}')[-1].lower()=='channel' for c in root):raise ValueError('Missing RSS channel')
-        entries=rss(raw);out={};missing_identity=0;rejected_links=0
+        entries=rss(raw);out={};missing_identity=0;rejected_links=0;rejected_link_shapes={}
         for r in entries:
             title=txt(r.get('title')); key=r.get('guid') or r.get('link')
             if not title or not key:
@@ -112,9 +112,14 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
                 link=parts_url._replace(scheme='https').geturl();parts_url=urlsplit(link)
             safe=parts_url.scheme=='https' and parts_url.netloc.lower()==host and host in (('trafficwatchni.com','www.trafficwatchni.com') if strict_links else ('traffic.wales','www.traffic.wales','trafficwatchni.com','www.trafficwatchni.com'))
             if strict_links and not safe:
-                rejected_links+=1;continue
+                rejected_links+=1
+                # Log only bounded, non-secret structural diagnostics. Never log URLs,
+                # query strings or user-controlled host names.
+                kind=('missing' if not link else 'relative' if not parts_url.scheme and not parts_url.netloc else 'credentials-or-port' if parts_url.netloc.lower()!=host else 'official-host' if host in ('trafficwatchni.com','www.trafficwatchni.com') else 'feed-host' if host=='rss.trafficwatchni.com' else 'other-host')
+                rejected_link_shapes[kind]=rejected_link_shapes.get(kind,0)+1
+                continue
             out[str(key)]={**p,'id':nation+':'+str(key),'name':title[:160],'time':stamp,'detail':txt(r.get('description'))[:280],'nation':nation,'url':link if safe else None}
-        if entries and not out:raise ValueError(f'Unrecognised traffic feed: {len(entries)} entries, {missing_identity} missing title/identity, {rejected_links} non-approved links')
+        if entries and not out:raise ValueError(f'Unrecognised traffic feed: {len(entries)} entries, {missing_identity} missing title/identity, {rejected_links} non-approved links; shapes={rejected_link_shapes}')
         return list(out.values())
     def traffic():return road_feed(TRAFFIC,'Wales')
     def traffic_ni():return road_feed(TRAFFIC_NI,'Northern Ireland',True)
@@ -135,6 +140,46 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
             row={**coord,'id':'SEPA:'+ident,'name':name,'time':stamp,'value':value,'unit':'m','quality':int(quality)}
             if ident not in out or stamp>out[ident]['time']:out[ident]=row
         if not out:raise ValueError('No recent usable Scottish gauge readings')
+        return sorted(out.values(),key=lambda x:x['name'])
+    def english_levels():
+        # EA stage measures: use documented station/measure IDs and original
+        # observation timestamps. Never treat local stage datum as flood risk.
+        stations=js(EA+'id/stations?parameter=level&_limit=10000')
+        readings=js(EA+'data/readings?latest&parameter=level&qualifier=Stage&_limit=10000')
+        items=stations.get('items') if isinstance(stations,dict) else None
+        data=readings.get('items') if isinstance(readings,dict) else None
+        if not isinstance(items,list) or not items or len(items)>=10000 or not isinstance(data,list) or len(data)>=10000:raise ValueError('EA stage inventory or readings missing/truncated')
+        now=dt.datetime.now(UTC);by_measure={};out={}
+        def identity(value):
+            if isinstance(value,dict):value=value.get('@id')
+            if not isinstance(value,str):return None
+            u=urlsplit(value)
+            if u.scheme not in ('http','https') or u.netloc!='environment.data.gov.uk' or not u.path.startswith('/flood-monitoring/id/measures/') or u.query or u.fragment:return None
+            return u.path.rsplit('/',1)[-1] or None
+        for read in data:
+            if not isinstance(read,dict):continue
+            k=identity(read.get('measure'));stamp=iso(read.get('dateTime'));value=num(read.get('value'))
+            if not k or not stamp or value is None or not -300<=(now-dt.datetime.fromisoformat(stamp)).total_seconds()<=7200:continue
+            if k not in by_measure or stamp>by_measure[k][0]:by_measure[k]=(stamp,value)
+        for station in items:
+            if not isinstance(station,dict) or station.get('isTidal') is True:continue
+            ident=txt(station.get('stationReference'));name=txt(station.get('label'));p=point(station.get('lat'),station.get('long'))
+            if not ident or not name or not p:continue
+            measures=station.get('measures') or []
+            if isinstance(measures,dict):measures=[measures]
+            if not isinstance(measures,list):continue
+            for m in measures:
+                if not isinstance(m,dict) or m.get('parameter')!='level' or m.get('qualifier')!='Stage' or m.get('unitName') not in ('mASD','mAOD','m'):continue
+                key=identity(m.get('@id'))
+                if not key:continue
+                latest=m.get('latestReading') or {};inline_stamp=iso(latest.get('dateTime')) if isinstance(latest,dict) else None;inline_value=num(latest.get('value')) if isinstance(latest,dict) else None
+                pair=by_measure.get(key)
+                if inline_stamp and inline_value is not None and -300<=(now-dt.datetime.fromisoformat(inline_stamp)).total_seconds()<=7200 and (not pair or inline_stamp>pair[0]):pair=(inline_stamp,inline_value)
+                if not pair:continue
+                stamp,value=pair
+                row={**p,'id':'EA:'+ident,'name':name[:120],'time':stamp,'value':value,'unit':m['unitName'],'river':txt(station.get('riverName'))[:100],'area':txt(station.get('eaAreaName'))[:100]}
+                if ident not in out or stamp>out[ident]['time']:out[ident]=row
+        if not out:raise ValueError('No fresh mapped EA inland stage readings')
         return sorted(out.values(),key=lambda x:x['name'])
     def traffic_london():
         # TfL's current-disruptions endpoint has a published, keyless JSON schema.
@@ -186,6 +231,7 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
         return sorted(out.values(),key=lambda x:-x['value'])[:200]
     return {'energy_sites':(sites,86400,172800,'DESNZ REPD October 2026, published 13 Nov · OGL v3.0 · selected operational projects ≥20 MW · approximate locations, not live output'),
             'marine':(marine,1800,5400,'Open-Meteo Marine API · model wave height and period at offshore samples · not navigational advice'),
+            'english_levels':(english_levels,900,3600,'This uses Environment Agency flood and river level data from the real-time data API (Beta) · OGL v3.0 · inland stage observations, not warnings'),
             'scottish_levels':(scottish_levels,900,3600,'SEPA hydrometric data · Open Government Licence v3.0 · provisional local gauge levels, not warnings'),
             'traffic_london':(traffic_london,300,1200,'Powered by TfL Open Data · published London road disruptions · not all England'),
             'traffic_ni':(traffic_ni,600,1800,'DfI Traffic Information and Control Centre · TrafficWatchNI · trunk roads and motorways'),

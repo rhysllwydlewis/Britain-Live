@@ -30,6 +30,23 @@ class OperationsTests(unittest.TestCase):
    raise TimeoutError('Optional fallback unavailable')
   fn=extensions.create_feeds(js,lambda u:b'',server.rss,server.iso,server.num,server.txt,server.point)['coastal'][0]
   self.assertEqual(fn()[0]['value'],1.25)
+ def test_english_levels(self):
+  stamp=server.now();old=(dt.datetime.now(server.UTC)-dt.timedelta(hours=3)).isoformat()
+  base='https://environment.data.gov.uk/flood-monitoring/id/measures/'
+  def station(k,**kw):
+   return {'stationReference':k,'label':'Gauge '+k,'lat':52.5,'long':-1.5,'measures':{'@id':base+k,'parameter':'level','qualifier':'Stage','unitName':'mASD'},**kw}
+  stations=[station('a'),station('b'),station('c',isTidal=True),station('d',lat=None),station('e')]
+  readings=[{'measure':base+k,'dateTime':t,'value':v} for k,t,v in [('a',stamp,-.4),('a',old,9),('b',old,2),('c',stamp,3),('d',stamp,4),('e',stamp,'NaN')]]
+  def js(url):return {'items':stations if 'id/stations' in url else readings}
+  fn=extensions.create_feeds(js,lambda u:b'',server.rss,server.iso,server.num,server.txt,server.point)['english_levels'][0]
+  rows=fn();self.assertEqual([r['id'] for r in rows],['EA:a']);self.assertEqual(rows[0]['value'],-.4);self.assertEqual(rows[0]['unit'],'mASD')
+  readings.clear()
+  with self.assertRaises(ValueError):fn()
+ def test_english_level_snapshot_expiry(self):
+  now=dt.datetime.now(server.UTC)
+  with mock.patch.object(server,'STATE',{'english_levels':{'rows':[{'id':'EA:old','time':(now-dt.timedelta(hours=3)).isoformat(),'value':1}],'fetchedAt':now.isoformat(),'source':'EA','error':None}}):
+   f=server.snapshot()['feeds']['english_levels']
+   self.assertEqual(f['status'],'stale');self.assertEqual(f['rows'],[]);self.assertIsNone(f['count'])
  def test_traffic(self):
   raw=b'<rss><channel><item><title>Road closure</title><guid>one</guid><description>Test notice</description></item></channel></rss>'
   fn=extensions.create_feeds(lambda u:{},lambda u:raw,server.rss,server.iso,server.num,server.txt,server.point)['traffic'][0]
