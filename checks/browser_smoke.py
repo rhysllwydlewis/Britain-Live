@@ -190,7 +190,8 @@ with sync_playwright() as p:
   const f=data.feeds.powercuts;
   f.coverage['National Grid Electricity Distribution']={status:'available',customers:1500,incidents:1,reconciliation:{availableSources:2,matched:1,singleSource:0,conflicting:0,withheld:1,planned:1}};
   f.rows[0].company='National Grid Electricity Distribution';f.rows[0].planned=true;
-  render();
+  // Re-pin panel 3 of 6: the 12 s auto-advance can otherwise move on during slow CI steps.
+  energyPanel=2;started=performance.now()-24000;render();
  }""")
  assert '2 feeds' in page.locator('#detail').inner_text()
  assert '1 withheld' in page.locator('#detail').inner_text()
