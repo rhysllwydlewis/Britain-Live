@@ -1,5 +1,6 @@
 """Explicit jurisdiction and provider coverage. No geographic inference from incident counts."""
 NATIONS=('England','Wales','Scotland','Northern Ireland')
+NI_MODEL_SITES=frozenset(('Belfast','Derry','Armagh','Omagh','Enniskillen','Newry','Ballymena','Coleraine'))
 EN_WATER=('Thames Water','Southern Water','Wessex Water','Northumbrian Water','South West Water','United Utilities','Anglian Water','Severn Trent Water','Yorkshire Water')
 POWER=(('UK Power Networks','Northern Powergrid','National Grid Electricity Distribution','SSEN','SP Energy Networks','Electricity North West'),('National Grid Electricity Distribution','SP Energy Networks'),('SSEN','SP Energy Networks'),('NIE Networks',))
 def build(feeds):
@@ -20,16 +21,33 @@ def build(feeds):
     gap=lambda note:cell(note=note)
     result=[]
     def add(id,label,cells):result.append({'id':id,'label':label,'cells':dict(zip(NATIONS,cells))})
+    def ni_model(key, fallback=None):
+        feed=feeds.get(key,{})
+        expected=sorted(NI_MODEL_SITES)
+        reporting=sorted({r.get('name') for r in (feed.get('rows') or []) if r.get('name') in NI_MODEL_SITES}) if feed.get('status')=='available' else []
+        source=key
+        note='NI sampled model locations; not observed stations'
+        if not reporting and fallback:
+            f=feeds.get(fallback,{})
+            reporting=sorted({r.get('name') for r in (f.get('rows') or []) if r.get('name') in NI_MODEL_SITES}) if f.get('status')=='available' else []
+            if reporting:source=fallback;note='Limited independent NI model fallback; not observed'
+        v=cell((source,),'partial',note)
+        if not reporting and v['state']=='partial':v['state']='unavailable'
+        v.update(expectedSites=expected,reportingSites=reporting,note=note+' · '+str(len(reporting))+' / '+str(len(expected))+' reporting')
+        return v
     add('weather','Weather model',same('weather','partial','Sampled model locations; not observations') if feeds.get('weather',{}).get('status')=='available' else [cell(('weather_met',),'partial','MET Norway capital-city model sample only; primary unavailable') if any(r.get('name')==capital for r in (feeds.get('weather_met',{}).get('rows') or [])) and feeds.get('weather_met',{}).get('status')=='available' else cell(('weather',),'partial','Primary model unavailable') for capital in ('London','Cardiff','Edinburgh','Belfast')])
+    result[-1]['cells']['Northern Ireland']=ni_model('weather','weather_met')
     add('warnings','Weather warnings',[gap('Official NSWWS not configured') for _ in NATIONS])
     add('flood','Flood warnings',[cell(('flood',),'reporting','EA warning service; not every watercourse'),gap('NRW not configured'),gap('SEPA warning feed not configured'),gap('No equivalent verified warning feed')])
     add('gauges','River levels',[cell(('english_levels',),'partial','EA inland stage gauges; not flood warnings'),gap('NRW not configured'),cell(('scottish_levels',),'partial','SEPA stage observations; not flood warnings'),gap('DfI gauges not configured')])
     add('quake','Earthquakes',same('quake','reporting','BGS reporting area; detection limits apply'))
     add('air','Air quality',same('air','partial','Modelled European AQI; no measured network'))
+    result[-1]['cells']['Northern Ireland']=ni_model('air')
     add('sewage','Storm overflows',[cell(('sewage',),note='English sewerage groups; service boundaries cross borders',providers=EN_WATER,group='sewage'),cell(('sewage',),note='Dwr Cymru; Hafren Dyfrdwy missing',providers=('Welsh Water',),group='sewage'),cell(('sewage',),note='Scottish Water monitored assets',providers=('Scottish Water',),group='sewage'),gap('NI Water live feed not configured')])
     add('grid','Grid data',[cell(('energy_demand','energy_generation','energy_frequency','energy_carbon'),'reporting','GB system, not local generation') for _ in range(3)]+[cell(('energy_ni_demand','energy_ni_wind'),'partial','NI demand and wind only; not GB totals, other NI grid metrics missing')])
     add('powercuts','Power cuts',[cell(('powercuts',),note='Operator coverage; not all customers or incidents',providers=p,group='powercuts') for p in POWER])
     add('outlook','Daily outlook',same('weather','partial','Modelled selected sites'))
+    result[-1]['cells']['Northern Ireland']=ni_model('weather')
     add('coast','Coastal/marine',[cell(('marine',),'partial','Offshore model samples; tide-gauge nation inventory not verified') for _ in NATIONS])
     add('traffic','Road traffic',[cell(('traffic_london',),'partial','London only; no England-wide official source'),cell(('traffic',),'partial','Wales strategic roads only'),cell(('traffic_scotland_works',),'partial','Daily registered road activities; no live incident feed') if 'traffic_scotland_works' in feeds else gap('No Scottish official live source'),cell(('traffic_ni',),'partial','NI strategic roads only')])
     return {'nations':list(NATIONS),'subjects':result,'definition':'Reporting means a configured service responded, not comprehensive coverage. Partial includes sampled/modelled data and restricted service areas. No feed is not zero incidents.'}

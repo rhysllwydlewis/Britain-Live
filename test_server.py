@@ -7,7 +7,7 @@ class Tests(unittest.TestCase):
  def test_weather(self):
   raw=[{'current':{'time':server.now(),'temperature_2m':8,'wind_speed_10m':10,'wind_direction_10m':270}} for _ in server.SITES]
   with mock.patch.object(server,'js',return_value=raw):
-   rows=server.weather();self.assertEqual(len(rows),24);self.assertEqual(rows[0]['temp'],8)
+   rows=server.weather();self.assertEqual(len(rows),30);self.assertEqual(rows[0]['temp'],8);self.assertTrue({'Belfast','Derry','Armagh','Omagh','Enniskillen','Newry','Ballymena','Coleraine'}.issubset({r['name'] for r in rows}))
  def test_hourly_forecast(self):
   import datetime as dt
   now=dt.datetime.now(server.UTC); times=[(now+dt.timedelta(hours=i)).isoformat() for i in range(-1,8)]
@@ -90,7 +90,7 @@ class Tests(unittest.TestCase):
   raw=[{'current':{'time':fresh,'temperature_2m':8,'precipitation':-5,'wind_speed_10m':True,'wind_direction_10m':400}} for _ in server.SITES]
   raw[0]['current']['time']=past
   with mock.patch.object(server,'js',return_value=raw):
-   r=server.weather();self.assertEqual(len(r),23);self.assertIsNone(r[0]['rain']);self.assertIsNone(r[0]['wind']);self.assertIsNone(r[0]['direction'])
+   r=server.weather();self.assertEqual(len(r),len(server.SITES)-1);self.assertIsNone(r[0]['rain']);self.assertIsNone(r[0]['wind']);self.assertIsNone(r[0]['direction'])
   self.assertIsNone(server.num(True));self.assertIsNone(server.iso(True))
  def test_model_snapshot_does_not_keep_expired_sites(self):
   import datetime as dt
