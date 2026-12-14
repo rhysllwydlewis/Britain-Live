@@ -31,5 +31,5 @@ def build(feeds):
     add('powercuts','Power cuts',[cell(('powercuts',),note='Operator coverage; not all customers or incidents',providers=p,group='powercuts') for p in POWER])
     add('outlook','Daily outlook',same('weather','partial','Modelled selected sites'))
     add('coast','Coastal/marine',[cell(('marine',),'partial','Offshore model samples; tide-gauge nation inventory not verified') for _ in NATIONS])
-    add('traffic','Road traffic',[cell(('traffic_london',),'partial','London only; no England-wide official source'),cell(('traffic',),'partial','Wales strategic roads only'),gap('No Scottish official live source'),cell(('traffic_ni',),'partial','NI strategic roads only')])
+    add('traffic','Road traffic',[cell(('traffic_london',),'partial','London only; no England-wide official source'),cell(('traffic',),'partial','Wales strategic roads only'),cell(('traffic_scotland_works',),'partial','Daily registered road activities; no live incident feed') if 'traffic_scotland_works' in feeds else gap('No Scottish official live source'),cell(('traffic_ni',),'partial','NI strategic roads only')])
     return {'nations':list(NATIONS),'subjects':result,'definition':'Reporting means a configured service responded, not comprehensive coverage. Partial includes sampled/modelled data and restricted service areas. No feed is not zero incidents.'}
