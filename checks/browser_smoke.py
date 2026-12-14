@@ -134,6 +134,7 @@ with sync_playwright() as p:
  assert 'limited coverage' in page.locator('#title').inner_text()
  assert 'MET Norway' in page.locator('#source').inner_text()
  assert 'No substituted UK grid' in page.locator('#detail').inner_text()
+ assert 'Met Office weather warnings' in page.locator('#detail').inner_text(), 'warnings must not depend on the model feed'
  page.screenshot(path=str(out/'weather-met-fallback.png'))
  page.evaluate("data.feeds.weather.status='available';delete data.feeds.weather_met;render()")
 
