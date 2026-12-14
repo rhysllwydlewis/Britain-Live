@@ -1,6 +1,27 @@
 # Free data access — Rhys's registration checklist
 **Audit date: 14 December 2026.** Companion: [coverage gap analysis](COVERAGE-GAP-ANALYSIS.md). This is a living checklist of identified accounts/access requests, not a claim of exhaustive worldwide providers. No accounts created in this audit; ticked items may be resolved without registration. Do not buy a subscription, begin a paid trial, enter payment details, or accept automatic overage charges. Where a free allowance is capped, enforce a local request/byte budget and stop at the limit. Provider approval and free access are distinct.
 
+## V3.6 consolidated owner actions (14 December 2026) — only items that close a recorded gap
+
+| # | Provider / product | Where | Free access | Closes | Suggested Railway variables |
+|---|---|---|---|---|---|
+| 0 | Approve merges of PRs #17 → #27 in order | GitHub | — | Deploys all V3.6 integrations | — |
+| 1 | Natural Resources Wales — Live Flood Warnings & Alerts; River Levels, Rainfall & Sea Data; 5-day Flood Risk | https://api-portal.naturalresources.wales/ (products page) | Free OGL subscription (confirm quotas in portal) | CC-F03, CC-F04, CC-O04 (all Wales) | `NRW_FLOOD_WARNINGS_KEY`, `NRW_HYDROMETRY_KEY`, `NRW_FLOOD_RISK_KEY` |
+| 2 | SP Energy Networks — Distribution Network Live Outages (SPEN_026) | https://spenergynetworks.opendatasoft.com/ (register) | Free registration | CC-E10 (central/south Scotland, North Wales, Merseyside, Cheshire) | `SPEN_ODS_API_KEY` |
+| 3 | Electricity North West — `live_incidents` | https://electricitynorthwest.opendatasoft.com/pages/registration_log_in/ | Free registration (anonymous API → 403) | CC-E11 (NW England) | `ENW_ODS_API_KEY` |
+| 4 | NIE Networks — Live Network Outages (`nie-networks-network-faults`) | https://nienetworks.opendatasoft.com/ | Free registration (anonymous → 403); confirm zero cost | CC-E12 (all NI) | `NIE_ODS_API_KEY` |
+| 5 | National Highways Digital Lab — Road and Lane Closures v2.0 (incl. unplanned closures) | https://developer.data.nationalhighways.co.uk/ | Free registration | CC-T04 (England SRN) | `NH_DIGITAL_LAB_KEY` |
+| 6 | Rail Data Marketplace — National Rail Disruptions + Knowledgebase | https://raildata.org.uk/ | Free products only | CC-T10 (GB rail) | `RDM_API_KEY` |
+| 7 | Translink — Open Data API key | email servicedata@translink.co.uk (first/last name, company, email) | Confirm zero cost and broadcast terms | CC-T12 (NI rail/bus) | `TRANSLINK_API_KEY` |
+| 8 | SEPA — Floodline third-party API | email ffw@sepa.org.uk | Request no-cost approval + video terms | CC-F05 (Scotland warnings) | `SEPA_FLOODLINE_KEY` |
+| 9 | Traffic Scotland — DATEX II unplanned events | https://www.traffic.gov.scot/traffic-scotland-developer-hub | Approval; credit Traffic Scotland, keep URLs functional | CC-T06 | `TRAFFIC_SCOTLAND_DATEX_USER`, `TRAFFIC_SCOTLAND_DATEX_PASSWORD` |
+| 10 | DfT Street Manager open data (+ D-TRO) | https://www.gov.uk/guidance/find-and-use-roadworks-data | Free consumer registration | CC-T05 (England local works) | `STREET_MANAGER_*` |
+| 11 | DfI Rivers — supported hydrometric API/bulk access | via https://www.infrastructure-ni.gov.uk/articles/dfi-rivers-water-level-network (no API listed) | OGL v3 data; access route to be agreed | CC-F08 (NI rivers/loughs) | `DFI_HYDROMET_KEY` |
+| 12 | Hafren Dyfrdwy and NI Water — live EDM feed enquiries | company contacts | Unknown | CC-S11, CC-S13 | — |
+| 13 | SONI — report NI wind chart API 502 (optional) | smartgriddashboard.com contact | Licensed open data | CC-E03 | — |
+
+Not needed for launch any more: Met Office DataHub (warnings now integrated; resilience only), TrafficWatchNI contact (feed now usable under its terms), Outages.uk, Waze (congestion only), OpenAQ, BODC, CCO, Cefas. Keep all credentials in Railway variables only.
+
 ## Completion-first registration rule
 
 For launch, register only for products that fill an existing essential functional or geographic gap, not duplicate feeds or enrichment. Prioritize missing NI, Welsh and Scottish hydrometry/warnings, missing power networks, road and rail coverage and missing overflow operators. Met Office warnings are distinct from model forecasts; additional observed weather, air, wave, radar and secondary-provider accounts are conditional on a demonstrated gap or explicit owner requirement. Waze/aggregator accounts are useful only where they fill uncovered roads or repair a failing source. Existing adequate feeds need no alternative registration now. Preserve the options below for post-launch resilience; an unchecked optional item is not a release blocker.

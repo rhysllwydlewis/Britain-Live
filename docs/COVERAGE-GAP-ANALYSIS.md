@@ -151,6 +151,78 @@ Inventory (probe batch 2, EA `stations?type=TideGauge`): 43 network stations = 4
 
 Live incidents, registered roadworks, planned closures and congestion stay distinct: the NI roadworks phase is titled "registered roadworks … not live incidents" and the Scotland register remains separate from the absent Traffic Scotland incident feed.
 
+### Category 1 — Overview reconciliation (PR: Coverage Completion — Overview) — completed last
+
+Checks against the reviewed categories: (1) headline cards remain scoped — flood alerts "Environment Agency · England", overflows "n of 11 company feeds reporting", wind "n UK locations · model mean", air "CAMS model" — none presented as UK totals; (2) unavailable feeds render "—"/Offline, never zero (existing stale-data browser assertion retained); (3) the coverage matrix now reflects every V3.6 change: Weather warnings Reporting ×4 (CC-W01), NI flood warnings "No service" (CC-F07), NI grid demand+generation+wind sources (CC-E01–E03), tide gauges n/n per nation (CC-C06), NI road traffic incidents + registered works (CC-T01–T02); (4) GB grid figures labelled Great Britain, NI separately; (5) no matrix rows added — the 12-row 1080p fit assertion still passes. No Overview redesign.
+
+#### V3.6 national coverage matrix (after PRs #17–#27; live probe 13:35 UTC on #26 head)
+
+| Category / subject | England | Wales | Scotland | Northern Ireland |
+|---|---|---|---|---|
+| Weather model | Partial: 22 sites, all 9 regions | Partial: 6 sites incl. Powys, Wrexham | Partial: 10 sites incl. Orkney, Shetland, Western Isles, Tayside, D&G | Partial: 8/8 sites, all six counties |
+| Official weather warnings | **Reporting** (NSWWS) | **Reporting** | **Reporting** | **Reporting** |
+| Flood warnings | Reporting (EA) | Missing — NRW registration | Missing — SEPA approval | No service (none exists) |
+| River levels | Partial (EA 2,819 gauges) | Missing — NRW registration | Partial (SEPA 344) | Missing — DfI enquiry |
+| Rainfall gauges | Reporting (EA 868) | Missing (NRW) | — | — |
+| Earthquakes | Reporting (BGS) | Reporting | Reporting | Reporting |
+| Air quality (model) | Partial: all 9 regions | Partial | Partial | Partial 8/8 |
+| Storm overflows | Partial: 9/9 English companies configured | Partial: Welsh Water; Hafren Dyfrdwy blocked by provider | Partial: Scottish Water (overdue at sample) | Missing — NI Water blocked by provider |
+| Grid (system) | Reporting (GB) | Reporting (GB) | Reporting (GB) | Partial: demand + generation live; wind upstream 502 |
+| Power cuts | Partial: UKPN, NPg, NGED, SSEN; ENW missing | Partial: NGED; SPEN (north) missing | Partial: SSEN; SPEN (central/south) missing | Missing — NIE registration |
+| Daily outlook | Partial + NSWWS per-day warnings | Partial + warnings | Partial + warnings | Partial 8/8 + warnings |
+| Coastal (tide gauges / waves) | 22-gauge network + wave model | 7-gauge network + model | 10-gauge network (no Orkney gauge) + model | 2-gauge network + model |
+| Road incidents | Partial: London only; SRN needs NH registration | Partial: trunk roads | Missing live incidents (approval); registered works Reporting | **Reporting** (TrafficWatchNI, 48 h unresolved) |
+| Registered roadworks | London (TfL) only; Street Manager registration | — | Reporting (SRWR) | **Reporting** (TrafficWatchNI, 167 current at sample) |
+| Rail disruption | Missing — RDM registration (TfL status found) | Missing — RDM | Missing — RDM | Missing — Translink key |
+
+#### Completed integrations (V3.6)
+
+| Integration | Gap closed | PR | Live evidence |
+|---|---|---|---|
+| Met Office NSWWS warnings (`weather_warnings`) | Official warnings, all four nations (CC-W01), Outlook warning context (CC-O03) | #18, #24 | Available, 0 warnings in force (13:06, 13:19, 13:25, 13:35 UTC) |
+| Regional model sites (+7) | East Midlands, South East, mid/NE Wales, D&G, Tayside, Orkney (CC-W02–04, CC-A01–03, CC-O01) | #18 | weather 37/37, air 37/37 |
+| NI flood service state | NI shown "No service", not "Missing" (CC-F07) | #19 | Unit-tested |
+| SONI current dashboard API | NI demand restored, NI generation added (CC-E01–E02) | #23 | 53–54 rows each, latest within 15 min |
+| Tide gauge accounting | Overview coastal accuracy (CC-C06) | #25 | 34 fresh of 41 UK gauges |
+| TrafficWatchNI incidents (repaired) | NI live road incidents (CC-T01) | #26 | Available (0 current unresolved in last 48 h at 13:35) |
+| TrafficWatchNI roadworks (`traffic_ni_works`) | NI registered roadworks (CC-T02) | #26 | Available, 167 current |
+
+#### Pull request register
+
+| PR | Category | Type | Exact-head broadcast CI | Merge / deploy |
+|---|---|---|---|---|
+| #17 | NI parity (pre-existing, fixed) | Code | 49287401984 success | Awaiting owner merge |
+| #18 | Weather | Code | 49293011428 success | Awaiting owner merge |
+| #19 | Flooding | Code | 49294109874 success | Awaiting owner merge |
+| #20 | Earthquakes | Docs | n/a (docs only) | Awaiting owner merge |
+| #21 | Air quality | Docs (code in #18) | n/a | Awaiting owner merge |
+| #22 | Storm overflows | Docs | n/a | Awaiting owner merge |
+| #23 | Energy | Code | 49295622494 success | Awaiting owner merge |
+| #24 | Outlook | Code | 49296116721 success | Awaiting owner merge |
+| #25 | Coastal | Code | 49296626793 success | Awaiting owner merge |
+| #26 | Transport | Code | 49298673658 (see PR) | Awaiting owner merge |
+| #27 | Overview reconciliation | Docs | n/a | Awaiting owner merge |
+
+PRs are stacked; merge in order #17 → #27. Merging to `main` (which deploys to Railway) was blocked by the session's permission policy, so nothing in V3.6 is DEPLOYED yet. `Live provider verification` fails overall on every head because of known external gaps (power operators, Scottish Water overdue, NI wind 502); no readiness check was weakened.
+
+#### Outstanding gaps (genuine, after V3.6)
+1. Wales flood warnings, river/rain levels, flood outlook — NRW registration.
+2. Scotland flood warnings — SEPA approval.
+3. NI river and lough levels — DfI Rivers enquiry.
+4. Power cuts: SPEN (central/south Scotland, North Wales, Merseyside, Cheshire), ENW (NW England), NIE (all NI) — registration.
+5. NI wind output — SONI upstream 502 (adapter ready).
+6. Storm overflows: Hafren Dyfrdwy, NI Water — no live feed published.
+7. England strategic roads — National Highways registration; England local works — Street Manager/D-TRO.
+8. Scotland live road incidents — Traffic Scotland approval.
+9. Rail: GB (RDM registration), NI (Translink key); TfL line status ready to add with GB rail.
+10. Congestion — Waze/NTIS approval.
+
+#### Deferred post-launch backlog (not implemented by design)
+D-01 drought/water-resources reports (#11) · D-02 measured weather observations (DataHub/METAR) · D-03 measured air quality (UK-AIR, DAERA, Sensor.Community) · D-04 measured waves (WaveNet, CCO, Irish buoys) · D-05 GloFAS discharge (never as warnings) · D-06 further seismic catalogues · D-07 extra forecast models · D-08 TrafficWatchNI events feed · D-09 NI frequency/carbon (no NI-only series).
+
+#### Handover — exact next task
+After owner merges: verify Railway deployment of `main`, `/api/live` shows `weather_warnings`, `energy_ni_generation`, `traffic_ni_works`; then implement the first owner-provided key (recommended order: NRW → SPEN/ENW/NIE → National Highways → RDM). For every new key: real sample → schema → adapter → coverage_registry entry (operator/nation rows already exist for SPEN/ENW/NIE) → tests → 1080p smoke. Probe tooling: `checks/coverage_probe.py` + workflow on branch `probe/coverage-candidates` (never merge).
+
 ## Live work register — update 14 December 2026 (V3.5 Northern Ireland parity pass)
 
 This table is the current operational backlog; the historical coverage matrix below is the V3.0 baseline, not a claim that open PRs are deployed. Agents: select one item, note the branch/PR and date here before duplicating work, and update the row with commit, live sample, CI, deployment and remaining limitations. Status sequence: OPEN → IN DEVELOPMENT → PR/TESTING → MERGED → LIVE VERIFIED; BLOCKED is a separate state with explicit next action. Never mark complete on fixture evidence alone. Keep owner signup actions in the companion checklist.
