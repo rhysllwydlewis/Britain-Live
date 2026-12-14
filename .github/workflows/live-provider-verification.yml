@@ -12,6 +12,7 @@ on:
       - 'coverage_registry.py'
       - 'ni_grid.py'
       - 'seismic.py'
+      - 'rainfall.py'
       - 'waze_traffic.py'
       - 'operations.py'
   workflow_dispatch:
