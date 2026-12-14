@@ -86,8 +86,9 @@ def normalize(payload, txt, point, at=None):
                       'issued': issued, 'time': issued or valid_from, 'state': 'in force' if started else 'upcoming',
                       'version': txt(a.get('warningVersion')), 'likelihood': txt(a.get('warningLikelihood')),
                       'impact': txt(a.get('warningImpact')), 'url': WARNINGS_PAGE}
-    if features and not out and unrecognised == len(features):
-        raise ValueError('Unrecognised NSWWS records')
+    if unrecognised:
+        # Never publish a partial picture: one uninterpretable warning makes the whole response unusable.
+        raise ValueError(f'{unrecognised} unrecognised NSWWS record(s)')
     return sorted(out.values(), key=lambda r: (-r['rank'], r['validFrom'] or '', r['id']))
 
 
