@@ -104,7 +104,11 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
             if not p:p=point(r.get('lat'),r.get('long') or r.get('lon'))
             stamp=iso(r.get('pubdate') or r.get('updated') or r.get('date'))
             link=r.get('link') or '';parts_url=urlsplit(link)
-            safe=parts_url.scheme=='https' and (parts_url.hostname or '').lower() in ('traffic.wales','www.traffic.wales','trafficwatchni.com','www.trafficwatchni.com')
+            host=(parts_url.hostname or '').lower()
+            # Older official RSS items may publish HTTP links. Upgrade only the known NI website hosts, preserving the path, query and fragment.
+            if strict_links and parts_url.scheme=='http' and host in ('trafficwatchni.com','www.trafficwatchni.com') and parts_url.netloc.lower()==host:
+                link=parts_url._replace(scheme='https').geturl();parts_url=urlsplit(link)
+            safe=parts_url.scheme=='https' and parts_url.netloc.lower()==host and host in (('trafficwatchni.com','www.trafficwatchni.com') if strict_links else ('traffic.wales','www.traffic.wales','trafficwatchni.com','www.trafficwatchni.com'))
             if strict_links and not safe:
                 rejected_links+=1;continue
             out[str(key)]={**p,'id':nation+':'+str(key),'name':title[:160],'time':stamp,'detail':txt(r.get('description'))[:280],'nation':nation,'url':link if safe else None}
