@@ -15,7 +15,8 @@ class CoverageTests(unittest.TestCase):
         subjects={r['id']:r['cells'] for r in data['subjects']}
         self.assertEqual(subjects['sewage']['Wales']['state'],'unavailable')
         self.assertEqual(subjects['traffic']['Scotland']['state'],'not_configured')
-        self.assertEqual(subjects['coast']['Scotland']['state'],'not_configured')
+        # V3.6: tide gauges now counted per nation; a configured gauge feed with no rows is Offline, not Missing.
+        self.assertEqual(subjects['coast']['Scotland']['state'],'unavailable')
 
     def test_ni_missing_model_samples(self):
         data=build({'weather':{'status':'available','rows':[{'name':'London'}]},'weather_met':{'status':'available','rows':[{'name':'Belfast'}]},'air':{'status':'available','rows':[{'name':'London'}]}})
@@ -37,3 +38,12 @@ class CoverageTests(unittest.TestCase):
         rows={r['id']:r['cells'] for r in build({'flood':{'status':'available','rows':[]}})['subjects']}
         self.assertEqual(rows['flood']['Northern Ireland']['state'],'not_applicable')
         self.assertEqual(rows['gauges']['Northern Ireland']['state'],'not_configured')
+
+    def test_tide_gauges_by_nation(self):
+        rows={r['id']:r['cells'] for r in build({'coastal':{'status':'available','rows':[{'name':'Bangor'},{'name':'Jersey'},{'name':'Lerwick'}]},'marine':{'status':'available','rows':[]}})['subjects']}
+        self.assertEqual(rows['coast']['Northern Ireland']['reportingSites'],['Bangor'])
+        self.assertEqual(len(rows['coast']['Northern Ireland']['expectedSites']),2)
+        self.assertEqual(rows['coast']['Scotland']['reportingSites'],['Lerwick'])
+        self.assertEqual(rows['coast']['Wales']['reportingSites'],[])
+        self.assertNotIn('Jersey',sum((rows['coast'][n]['expectedSites'] for n in rows['coast']),[]))
+        self.assertEqual(sum(len(rows['coast'][n]['expectedSites']) for n in rows['coast']),41)
