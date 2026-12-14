@@ -2,6 +2,35 @@
 **14 December 2026 | Baseline main c6f3a1674241f28283783fc03cf64e5bf5eee8aa (V3.0)**
 Companion: [free registration and access checklist](FREE-DATA-ACCESS-CHECKLIST.md).
 
+## Live work register — update 14 December 2026 (V3.1 development)
+
+This table is the current operational backlog; the historical coverage matrix below is the V3.0 baseline, not a claim that open PRs are deployed. Agents: select one item, note the branch/PR and date here before duplicating work, and update the row with commit, live sample, CI, deployment and remaining limitations. Status sequence: OPEN → IN DEVELOPMENT → PR/TESTING → MERGED → LIVE VERIFIED; BLOCKED is a separate state with explicit next action. Never mark complete on fixture evidence alone. Keep owner signup actions in the companion checklist.
+
+| ID | Priority | Work item | Current state / evidence | Next action |
+|---|---|---|---|---|
+| BL-G01 | P0 | Overview coverage indicators | OPEN | Build per-nation/per-subject registry; source scope is not incident count |
+| BL-G02 | P0 | EA inland stage levels | PR/TESTING [#13](https://github.com/rhysllwydlewis/Britain-Live/pull/13), head 6595644; adapter, UI, expiry and fixtures committed | Exact-head CI, real payload/schema and station inventory, production health and actual browser evidence |
+| BL-G03 | P0 | NI road-feed validation | PR/TESTING #13 diagnostic only; raw feed inaccessible via web/TinyFish; no allowlist relaxation | Obtain sanitized shape counts from Railway or CI, verify canonical official URLs, patch and test actual records |
+| BL-G04 | P0 | NRW warning and hydro | BLOCKED: owner free registration | Subscribe to live warnings and hydro products; validate |
+| BL-G05 | P0 | SEPA warning feed | BLOCKED: provider agreement | Request approved warning API; existing stage feed unaffected |
+| BL-G06 | P0 | Met Office NSWWS/observations | BLOCKED: owner free registration | Obtain key and allowed products; warning overlay and observed stations |
+| BL-G07 | P0 | SPEN, ENW, NIE outage operators | BLOCKED: owner free registrations | Three independent operator adapters; verify coverage |
+| BL-G08 | P0 | NI power-system data | OPEN: public candidate SONI; no machine-readable NI-only contract verified | Obtain supported feed and licence |
+| BL-G09 | P0 | National Highways, Traffic Scotland | BLOCKED: registrations/approval | Obtain DATEX II and closures; normalize independently |
+| BL-G10 | P0 | Waze | PR/TESTING [#12](https://github.com/rhysllwydlewis/Britain-Live/pull/12), approval blocked | Verify exact commit CI and schema; approval + key needed; no live Waze |
+| BL-G11 | P0 | Wessex Water freshness | OPEN: historical stale issue, current source status not confirmed | Real provider payload with source timestamps, alternate verified feed if necessary |
+| BL-G12 | P0 | NI Water/Hafren Dyfrdwy | BLOCKED: no verified free live feed | Provider contact/permission; do not substitute historic spill counts |
+| BL-G13 | P1 | Scottish registered roadworks | OPEN/BLOCKED on source retrieval; official keyless [export](https://downloads.srwr.scot/disruptions-export) timed out on independent fetch | Retrieve actual archive/spec; distinguish planned works from live incidents |
+| BL-G14 | P1 | UK-AIR measured pollutants | OPEN: official UK-AIR SOS and devolved Wales, Scotland, NI SOS documentation located | Probe station catalogue and actual readings, verify observation units/age; no unverified DAQI computation |
+| BL-G15 | P1 | EA rainfall and NI river gauges | OPEN: EA keyless documented, NI access unverified | Implement rainfall separately with reporting interval; contact NI |
+| BL-G16 | P1 | Coastal measured waves/tide inventory | OPEN: EA inventory, Cefas/BODC optional registration | Actual gauge catalogue and timestamp coverage before changes |
+| BL-G17 | P1 | Local roadworks/rail | BLOCKED: Street Manager/D-TRO/Rail Data Marketplace accounts | Free push consumer and rail disruption feed, maintain separate counts |
+| BL-G18 | P1 | Outlook/weather resilience | OPEN: MET Norway Locationforecast keyless alternative candidate; independent official forecast contract and limits must be verified | Scope, licence, actual response, source distinction and rate limits |
+| BL-G19 | P2 | Additional seismic verification | OPEN | BGS induced-event feed and optional EMSC/USGS; deduplicate by time/location |
+| BL-G20 | P0 | Live coverage inventory/acceptance | OPEN: health fetch externally timed out | Exact revision health/real provider evidence, station inventory and 1080p acceptance |
+
+**Changes this pass:** EA source contract checked against [official API reference](https://environment.data.gov.uk/flood-monitoring/doc/reference). Stage observations use official station/measure IDs, supplied coordinates, actual times, 2h freshness and explicit datum; not warnings or flood risk. NI logs remain a confirmed defect, not a completed fix. UK-AIR official [SOS](https://uk-air.defra.gov.uk/data/about_sos) and separate [Welsh](https://www.airquality.gov.wales/maps-data/open-data-services/sensor-observation-services-sos), [Scottish](https://www.scottishairquality.scot/data/sos/about) and [NI](https://www.airqualityni.co.uk/data/sos-about) sources recorded to avoid an assumed nationwide catalogue. No new paid resources. No account created.
+
 ## Evidence and interpretation
 Inspected server.py (model samples, weather/radar, floods, BGS, overflow provider registry and expiry), energy.py (operators, outages, Elexon and carbon feeds), extensions.py (SEPA, coast, marine, roads and REPD), README and prior acceptance records. Railway deployment b4fd2f8c-e157-416c-9e8f-6cf087235119 reported SUCCESS on this exact main revision at 09:50 UTC. Runtime logs show repeated NI traffic failures (09:50 through 10:16 UTC: seven records, seven non-approved links, no missing identities). Public /health response could not be retrieved independently in this session; current feed-by-feed availability and exact station coverage therefore remain unverified. Successful deployment is not a successful upstream poll. Older Wessex staleness and rate limiting are historical observations, not asserted current failures. PR #12 Waze is separate and not counted live.
 
