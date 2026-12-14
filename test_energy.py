@@ -163,7 +163,7 @@ class EnergyTests(unittest.TestCase):
   def run(nged_stamp):
    def js(url):
     if url.startswith(energy.SSEN):
-     return {'timestampUtc':stamp,'faults':[{'reference':'x','title':'DD4 Area','type':'LV','jobStatus':'A','loggedAtUtc':stamp,'customerCount':130,'location':{'latitude':56.47,'longitude':-2.9}},{'reference':'planned','type':'PSI','jobStatus':'','customerCount':100}]}
+     return {'timestampUtc':stamp,'faults':[{'reference':'x','title':'DD4 Area','type':'LV','jobStatus':'IN','loggedAtUtc':stamp,'customerCount':130,'location':{'latitude':56.47,'longitude':-2.9}},{'reference':'planned','type':'PSI','jobStatus':'','customerCount':100}]}
     if 'package_show' in url:return {'success':True,'result':{'resources':[{'id':energy.NGED_RESOURCE,'last_modified':nged_stamp}]}}
     if 'datastore_search' in url:return {'success':True,'result':{'total':1,'records':[{'Incident ID':'g','Start Time':stamp,'Upload Date':nged_stamp,'Region':'South Wales','Confirmed Off':220,'Status':'In Progress','Location Latitude':51.5,'Location Longitude':-3.1}]}}
     if '/records' in url:return {'total_count':0,'results':[]}
