@@ -1,6 +1,9 @@
 # Northern Ireland coverage parity — priority workstream
 Updated 14 December 2026. Parent: [master gap analysis](COVERAGE-GAP-ANALYSIS.md); [registration checklist](FREE-DATA-ACCESS-CHECKLIST.md). Northern Ireland is a separate UK jurisdiction for hydrometry, electricity, water and transport. It must not be inferred covered from a GB aggregate. This workstream introduces no new top-level broadcast categories.
 
+## Completion-first scope
+Follow the owner direction in the master register: fill missing functional/geographic coverage, not resilience or enrichment. Do not add duplicate providers where adequate data is already reporting. NI-03 (hydrometry), NI-05/06 (electricity), NI-07/08 (transport), NI-10 (overflows) and NI-02/04 (official warning information) are the principal remaining gaps. NI-09/11/12 measured-air, wave and airport-weather candidates are conditional on a demonstrable gap or an explicit essential measurement requirement; otherwise defer to post-launch. NI-13 needs no extra catalogue. The daily-model sampling expansion already underway in #17 should be completed and verified, not further enlarged without evidence of a gap.
+
 ## Current delivery and remaining work
 | ID | Parent | Priority | Subject | Status and next action |
 |---|---|---|---|---|
@@ -19,7 +22,7 @@ Updated 14 December 2026. Parent: [master gap analysis](COVERAGE-GAP-ANALYSIS.md
 | NI-13 | BL-G19 | P2 | Earthquakes | BGS and EMSC supplementary cross-check already deployed; retain detection-limit/source-origin caveat. No new provider needed currently. |
 
 ## Actual source evidence — 14 December 2026
-[NI qualification run 49276243303](https://github.com/rhysllwydlewis/Britain-Live/actions/runs/49276243303) includes all source responses and model sample counts; whole-provider workflow failed due to existing unrelated gaps. #17 integration run 49276421963 initially failed a fixed-count test (23 stale-filtered locations expected, 29 after expansion); corrected by 8f7126c. Do not merge without exact-head success. V3.4 merged revision f9fd548 integration 49275850152 passed; production launch 49275850028 failed, so no full launch acceptance.
+[NI qualification run 49276243303](https://github.com/rhysllwydlewis/Britain-Live/actions/runs/49276243303) includes all source responses and model sample counts; whole-provider workflow failed due to existing unrelated gaps. #17 integration run 49276421963 initially failed a fixed-count test (23 stale-filtered locations expected, 29 after expansion); corrected by 8f7126c. Corrected run 49276827837 passed backend but failed the existing 1080p coverage panel fit assertion; visual correction and exact-head success still required. Do not merge without exact-head success. V3.4 merged revision f9fd548 integration 49275850152 passed; production launch 49275850028 failed, so no full launch acceptance.
 
 ## Coverage acceptance rules
 - Target all six historic counties / eleven council areas as relevant for each subject; avoid quotas or fabricated geographical precision. A point near a border is not proof of national coverage. Use official station and jurisdiction metadata, not blanket bounding boxes.
