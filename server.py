@@ -335,7 +335,7 @@ def overflow():
         for f in cf.as_completed(futures):
             name=futures[f]
             try:
-                data=f.result(); rows.extend(data);coverage[name]={'status':'available','monitors':len(data),'active':sum(r['status']==1 for r in data),'updated':max((r['updated'] for r in data if r.get('updated') and timestamp_current(r['updated'],OVERFLOW_MAX_AGE)),default=None)}
+                data=f.result(); rows.extend(data);coverage[name]={'status':'available','monitors':len(data),'known':sum(r['status'] in (0,1) for r in data),'active':sum(r['status']==1 for r in data),'updated':max((r['updated'] for r in data if r.get('updated') and timestamp_current(r['updated'],OVERFLOW_MAX_AGE)),default=None)}
             except Exception as exc:
                 coverage[name]={'status':'unavailable','monitors':None,'active':None};print(name,'overflow:',str(exc)[:160],flush=True)
     if not any(v['status']=='available' for v in coverage.values()):raise ValueError('All overflow providers unavailable')
@@ -426,6 +426,9 @@ def confirmed_resolutions(k,rows,explicit,previous,coverage,baseline):
         if 'lat' not in old or 'lon' not in old:continue
         out.append({**old,'resolvedAt':stamp,'resolution':evidence['resolution'],**({'updated':evidence['updated']} if k=='sewage' else {})})
     return out
+
+def provider_incomplete(v):
+    return v.get('status')!='available' or bool(v.get('partial') or v.get('reconciliation',{}).get('withheld'))
 
 def reconciled_source_set(coverage):
     # Track changes in reporting source composition, not only operator coverage.
@@ -539,7 +542,7 @@ def worker(k):
             response=fn()
             store(k,response)
             rr=response['rows'] if isinstance(response,dict) else response
-            ops_finished(k,True,round((time.monotonic()-began)*1000),len(rr),history_value(k,rr),isinstance(response,dict) and any(v.get('status')!='available' for v in response.get('coverage',{}).values()))
+            ops_finished(k,True,round((time.monotonic()-began)*1000),len(rr),history_value(k,rr),isinstance(response,dict) and any(provider_incomplete(v) for v in response.get('coverage',{}).values()))
             failures=0
         except Exception as e:
             failures+=1
@@ -592,9 +595,9 @@ def snapshot():
                     v=dict(previous_coverage.get(name,{}))
                     provider_rows=grouped[name]
                     if v.get('status')=='available' and status=='available' and any(timestamp_current(r.get('updated'),OVERFLOW_MAX_AGE,at) for r in provider_rows):
-                        reporting.add(name);v.update(monitors=len(provider_rows),active=sum(r.get('status')==1 for r in provider_rows))
+                        reporting.add(name);v.update(monitors=len(provider_rows),known=sum(r.get('status') in (0,1) for r in provider_rows),active=sum(r.get('status')==1 for r in provider_rows))
                     else:
-                        v.update(status='pending' if status=='pending' else 'stale' if v.get('status')=='available' else 'unavailable',monitors=None,active=None)
+                        v.update(status='pending' if status=='pending' else 'stale' if v.get('status')=='available' else 'unavailable',monitors=None,known=None,active=None)
                     coverage[name]=v
                 rows=[r for r in rows if r.get('company') in reporting]
                 if reporting!={n for n,v in previous_coverage.items() if v.get('status')=='available'}:snapshot_history=[]
@@ -720,7 +723,7 @@ class Handler(SimpleHTTPRequestHandler):
             core=('weather','weather_grid','flood','quake','air','sewage')
             ready=all(statuses.get(k)=='available' for k in core)
             partial=[k for k,v in snap['feeds'].get('sewage',{}).get('coverage',{}).items() if v.get('status')!='available']
-            data=snap if p=='/api/live' else broadcast_snapshot(snap) if p=='/api/broadcast' else {'ok':True if p=='/health' else ready,'ready':ready,'revision':os.getenv('RAILWAY_GIT_COMMIT_SHA') or os.getenv('BRITAIN_LIVE_REVISION'),'feeds':statuses,'partialOverflowProviders':partial,'workers':worker_health(),'partialPowercutProviders':[k for k,v in snap['feeds'].get('powercuts',{}).get('coverage',{}).items() if v.get('status')!='available']}
+            data=snap if p=='/api/live' else broadcast_snapshot(snap) if p=='/api/broadcast' else {'ok':True if p=='/health' else ready,'ready':ready,'revision':os.getenv('RAILWAY_GIT_COMMIT_SHA') or os.getenv('BRITAIN_LIVE_REVISION'),'feeds':statuses,'partialOverflowProviders':partial,'workers':worker_health(),'partialPowercutProviders':[k for k,v in snap['feeds'].get('powercuts',{}).get('coverage',{}).items() if provider_incomplete(v)]}
             b=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
             def accepts_gzip():
                 for token in self.headers.get('Accept-Encoding','').split(','):
