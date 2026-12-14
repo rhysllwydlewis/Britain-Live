@@ -11,6 +11,10 @@ Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime de
 
 ![Original design benchmark — illustrative data](renders/clean-dashboard-original.png)
 
+## Category identity — V2.5
+
+Ten muted pastel category accents, a title-free category strip, and a restrained yellow breaking-news overlay. Every incident returns to the saved broadcast scene and elapsed time; all subsequent reports wait at least five seconds of normal programming, including major reports. Severity, radar and data-specific colour scales are unchanged.
+
 ## Release candidate — V2.4
 
 Final acceptance separates real-provider readiness from degraded-service rendering checks, verifies exact revision and catches asynchronous scene-transition errors. See [launch decision record](docs/ACCEPTANCE-V24.md). No new categories.

@@ -112,6 +112,8 @@ with sync_playwright() as p:
   if k!='overview':page.evaluate(f'setScene("{k}")');page.wait_for_timeout(1600)
   fits=page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');print(page.evaluate("[...document.querySelectorAll('#detail,#source,.scene,.overview-grid,.overview-card,.citystrip')].map(e=>[e.className,e.id,e.getBoundingClientRect().top,e.getBoundingClientRect().bottom])"));print(k,page.locator('#title').inner_text(),fits);assert fits,k;print('rail sizes',page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>[e.querySelector('h2').textContent,e.scrollHeight,e.clientHeight,e.getBoundingClientRect().bottom])"));assert page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].every(e=>e.scrollHeight<=e.clientHeight+2 && e.getBoundingClientRect().bottom<=document.querySelector('main').getBoundingClientRect().bottom)"), 'left rail clipping';page.screenshot(path=str(out/(k+'.png')))
  assert page.evaluate('topics.length<=10 && new Set(topics).size===topics.length')
+ assert page.evaluate('document.querySelectorAll(".header-topics [data-topic]").length===10 && !document.querySelector(".header-centre strong")')
+ assert page.evaluate('new Set([...document.querySelectorAll(".header-topics [data-topic]")].map(e=>getComputedStyle(e).getPropertyValue("--topic-tone"))).size===10')
  page.evaluate('setScene("energy")');wait_for(page,'!changing && scene==="energy"')
  for panel in range(6):
   page.evaluate(f'energyPanel={panel};started=performance.now()-{panel*12000};render()')
@@ -146,6 +148,8 @@ with sync_playwright() as p:
   page.evaluate('k=>setScene(k)',extra);wait_for(page,'k=>!changing&&scene===k',arg=extra)
   assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom<=document.querySelector("#source").getBoundingClientRect().top+2'),extra
   assert page.evaluate('document.querySelectorAll(".context-rail").length===3 && [...document.querySelectorAll(".context-rail")].every(e=>e.scrollHeight<=e.clientHeight+2 && e.scrollWidth<=e.clientWidth+2)'),('extended rail',extra)
+  assert page.evaluate('k=>document.querySelector(".header-topics .current").dataset.topic===k',extra)
+  assert page.evaluate('[...document.querySelectorAll(".header-topics span")].every(e=>e.scrollWidth<=e.clientWidth+2&&e.getBoundingClientRect().right<=document.querySelector(".clock").getBoundingClientRect().left)'),('category strip',extra)
   page.screenshot(path=str(out/(extra+'.png')))
   page.evaluate('started=performance.now()-15000');wait_for(page,'weatherPhase===1')
   assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2'),extra
@@ -223,11 +227,15 @@ with sync_playwright() as p:
  wait_for(recovery,'!changing && focus?.eventId==="quake:new-motion-q:"+focus.time',timeout=3500)
  assert recovery.evaluate('suspendedTour.phase===1 && suspendedTour.scene==="weather"')
  assert recovery.evaluate('target.z===2.7')
+ assert recovery.locator('#breakingOverlay').is_visible()
+ assert recovery.locator('#breakingCategory').inner_text()=='Earthquakes'
+ assert recovery.locator('#breakingTitle').inner_text()==ev['name']
  recovery.screenshot(path=str(out/'regional-interruption.png'))
  recovery.evaluate('started=performance.now()-duration-10')
  wait_for(recovery,'!changing && !focus && scene==="weather"')
  resumed=recovery.evaluate('()=>({scene,idx,phase:weatherPhase,target:{...target},name:regionalName})')
  assert resumed==tour,(tour,resumed)
+ assert not recovery.locator('#breakingOverlay').is_visible()
  recovery.screenshot(path=str(out/'regional-resumed.png'))
  # No repeat interruption from a duplicate snapshot.
  recovery.evaluate('poll()')
@@ -242,8 +250,12 @@ with sync_playwright() as p:
  fresh['feeds']['quake']['fetchedAt']=stamp2
  fresh['events']=[ev,ev2]
  recovery.evaluate('poll()')
- wait_for(recovery,'!changing && focus?.id==="new-motion-q-2"',timeout=3500)
- assert recovery.evaluate('suspendedTour.elapsed<7000')
+ assert recovery.evaluate('!focus&&performance.now()<incidentCooldownUntil')
+ recovery.wait_for_timeout(1000)
+ assert recovery.evaluate('!focus&&queue.some(e=>e.id==="new-motion-q-2")')
+ wait_for(recovery,'!changing && focus?.id==="new-motion-q-2"',timeout=8000)
+ assert recovery.evaluate('started-lastIncidentEndedAt>=5000')
+ assert recovery.evaluate('suspendedTour.elapsed<10000')
  assert not errors2,errors2
  print('Verified new HTTP report interrupts regional zoom immediately, resumes exact tour, suppresses duplicate and interrupts early scene',flush=True)
  recovery.evaluate('started=performance.now()-duration-10')
@@ -254,7 +266,8 @@ with sync_playwright() as p:
  fresh['feeds']['powercuts']['fetchedAt']=stamp3
  fresh['events']=[cut]
  recovery.evaluate('poll()')
- wait_for(recovery,'!changing && focus?.id==="new-powercut" && scene==="energy"',timeout=5000)
+ wait_for(recovery,'!changing && focus?.id==="new-powercut" && scene==="energy"',timeout=8500)
+ assert recovery.evaluate('started-lastIncidentEndedAt>=5000')
  assert '250' in recovery.locator('#summary').inner_text()
  recovery.screenshot(path=str(out/'powercut-interruption.png'))
  recovery.evaluate('started=performance.now()-duration-10')
@@ -273,7 +286,10 @@ with sync_playwright() as p:
  recovery.evaluate('poll()');wait_for(recovery,'manualControl?.revision===99&&!polling')
  assert recovery.evaluate('!focus && queue.some(e=>e.id==="routine-q")')
  fresh['events']=[routine,urgent];recovery.evaluate('poll()')
- wait_for(recovery,'!changing&&focus?.id==="urgent-cut"')
+ wait_for(recovery,'!changing&&focus?.id==="urgent-cut"',timeout=8500)
+ assert recovery.evaluate('started-lastIncidentEndedAt>=5000')
+ assert recovery.locator('#breakingOverlay').is_visible()
+ assert recovery.locator('#breakingCategory').inner_text()=='Energy & Power'
  assert 'MAJOR REPORT' in recovery.locator('#eyebrow').inner_text()
  assert '6,000' in recovery.locator('#summary').inner_text()
  recovery.screenshot(path=str(out/'major-report.png'))
@@ -281,7 +297,8 @@ with sync_playwright() as p:
  wait_for(recovery,'!changing&&!focus&&scene==="overview"')
  assert recovery.evaluate('queue.some(e=>e.id==="routine-q")')
  fresh['control']={'scene':None,'until':0,'revision':100,'mode':'fixed'}
- recovery.evaluate('poll()');wait_for(recovery,'!changing&&focus?.id==="routine-q"')
+ recovery.evaluate('poll()');wait_for(recovery,'!changing&&focus?.id==="routine-q"',timeout=8500)
+ assert recovery.evaluate('started-lastIncidentEndedAt>=5000')
  print('Major report uses current provider severity, interrupts operator hold and retains routine report until release',flush=True)
  assert not errors2,errors2
  # Deliberate single-frame failure must recover without page reload.

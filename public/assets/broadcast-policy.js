@@ -27,14 +27,13 @@ const BroadcastPolicy=(()=>{
   if(scene==='quake'&&rows.some(r=>r.magnitude>=4&&Date.parse(r.time)>now-86400000&&Date.parse(r.time)<=now))return 36000;
   return 30000;
  }
- function select(queue,{focus=null,elapsed=0,limit=24000,held=false,chain=0,normalBlocked=false}={}){
+ const incidentGapMs=5000;
+ function select(queue,{focus=null,held=false,cooling=false}={}){
+  if(focus||cooling)return null;
   const urgent=queue.find(major);
-  // Major incidents may preempt routine reports and operator holds, but do not
-  // preempt another major until it has had its full presentation.
-  if(urgent&&(!focus||!major(focus)||elapsed>=limit))return urgent;
-  if(focus&&elapsed<limit||held||normalBlocked||focus&&chain>=2)return null;
-  return queue[0]||null;
+  // A major report may override an operator hold, never another report or the gap.
+  return urgent||(!held?queue[0]||null:null);
  }
- return {scenes,maxCategories,major,eligible,refresh,ordered,duration,select};
+ return {scenes,maxCategories,major,eligible,refresh,ordered,duration,select,incidentGapMs};
 })();
 if(typeof module!=='undefined')module.exports=BroadcastPolicy;

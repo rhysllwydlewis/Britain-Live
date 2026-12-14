@@ -11,7 +11,11 @@ assert.equal(q.length,1);assert.equal(q[0].customers,6000);assert(p.major(q[0]))
 assert.equal(p.select(q,{held:true}),q[0]);
 assert.equal(p.select(q,{focus:q[0],elapsed:1000,limit:36000}),null);
 assert.equal(p.select([{...q[0],customers:150}],{held:true}),null);
-assert.equal(p.select([{...q[0],customers:150}],{focus:{topic:'quake',magnitude:2},chain:2,elapsed:24000}),null);
+assert.equal(p.incidentGapMs,5000);
+assert.equal(p.select(q,{focus:{topic:'quake',magnitude:2},elapsed:99999}),null);
+assert.equal(p.select(q,{cooling:true,held:true}),null);
+assert.equal(p.select([{...q[0],customers:150}],{cooling:true}),null);
+assert.equal(p.select(q,{cooling:false}),q[0]);
 assert.equal(p.refresh(e,{status:'available',rows:[{...live,customers:0}]},now),null);
 assert.equal(p.refresh(e,{status:'stale',rows:[live]},now),null);
 assert.equal(p.refresh({...e,detectedAt:new Date(now-601000).toISOString()},feeds.powercuts,now),null);

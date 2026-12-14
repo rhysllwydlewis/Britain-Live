@@ -88,7 +88,7 @@ try:
     report['degraded_mode']=args.allow_degraded
     report['initial_feeds']=page.evaluate('Object.fromEntries(Object.entries(data.feeds).map(([k,v])=>[k,v.status]))')
     report['release']=page.locator('meta[name="britain-live-release"]').get_attribute('content')
-    assert report['release']=='2.4-acceptance',report['release']
+    assert report['release']=='2.5-category-themes',report['release']
     # Start as close to the beginning of the natural overview as possible.
     page.evaluate(monitor)
     start=time.monotonic()
