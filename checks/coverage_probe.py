@@ -20,4 +20,8 @@ for t in targets:
     except Exception as e:
         rec.update(status='error',error=repr(e)[:300]);body=''
     rec['seconds']=round(time.monotonic()-start,1)
+    if 'sharing/rest/search' in url and body.startswith('{'):
+        try:
+            d=json.loads(body);body='total=%s\n'%d.get('total')+'\n'.join('%s | %s | %s | %s | %s'%(r.get('title'),r.get('type'),r.get('owner'),r.get('url'),r.get('id')) for r in d.get('results',[]))
+        except Exception:pass
     print('=====',json.dumps(rec));print(body[:limit]);print(flush=True)
