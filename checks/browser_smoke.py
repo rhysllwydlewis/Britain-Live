@@ -226,7 +226,7 @@ with sync_playwright() as p:
   if extra=='traffic':
    page.evaluate('started=performance.now()-22000');wait_for(page,'weatherPhase===2');assert 'London' in page.locator('#title').inner_text();assert 'TfL' in page.locator('#source').inner_text();assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2')
   page.screenshot(path=str(out/(extra+'-second.png')))
- page.evaluate("""()=>{data.feeds.traffic_scotland_works={status:'available',source:'Scottish Road Works Register · OGL v3.0',rows:[{id:'SRWR:test:1',name:'TEST — Scottish works',time:new Date().toISOString(),archiveAt:new Date().toISOString(),lat:56.1,lon:-4.2,impact:'High',status:'Commenced'}]};weatherPhase=3;started=performance.now()-duration*3.5/Extras.trafficPhaseCount();render()}""")
+ page.evaluate("""()=>{data.feeds.traffic_scotland_works={status:'available',source:'Scottish Road Works Register · OGL v3.0',rows:[{id:'SRWR:test:1',name:'TEST — Scottish works',time:new Date().toISOString(),archiveAt:new Date().toISOString(),lat:56.1,lon:-4.2,impact:'High',status:'Commenced'}]};weatherPhase=3;started=performance.now()-duration*3.05/Extras.trafficPhaseCount();render()}""")
  assert 'Scottish registered roadworks' in page.locator('#title').inner_text()
  assert 'not live traffic incidents' in page.locator('#mapnote').inner_text()
  assert 'Scottish Road Works Register' in page.locator('#source').inner_text()
