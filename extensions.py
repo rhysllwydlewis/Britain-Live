@@ -105,7 +105,17 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
             if len(parts)==2:p=point(*parts)
             if not p:p=point(r.get('lat'),r.get('long') or r.get('lon'))
             stamp=iso(r.get('pubdate') or r.get('updated') or r.get('date'))
-            link=r.get('link') or '';parts_url=urlsplit(link)
+            link=r.get('link') or ''
+            # RSS 2.0 GUID is a permalink by default unless explicitly false.
+            # Recover only a supplied, allowlisted official URL; never invent an item link.
+            if strict_links and not link and r.get('_guid_permalink') is True:
+                candidate=r.get('guid') or ''
+                try:
+                    parsed=urlsplit(candidate)
+                    if parsed.scheme in ('http','https') and parsed.netloc.lower() in ('trafficwatchni.com','www.trafficwatchni.com') and parsed.path.startswith('/twni/'):link=candidate
+                except ValueError:pass
+            try:parts_url=urlsplit(link)
+            except ValueError:parts_url=urlsplit('');link=''
             host=(parts_url.hostname or '').lower()
             # Older official RSS items may publish HTTP links. Upgrade only the known NI website hosts, preserving the path, query and fragment.
             if strict_links and parts_url.scheme=='http' and host in ('trafficwatchni.com','www.trafficwatchni.com') and parts_url.netloc.lower()==host:
@@ -115,7 +125,7 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
                 rejected_links+=1
                 # Log only bounded, non-secret structural diagnostics. Never log URLs,
                 # query strings or user-controlled host names.
-                kind=('missing' if not link else 'relative' if not parts_url.scheme and not parts_url.netloc else 'credentials-or-port' if parts_url.netloc.lower()!=host else 'official-host' if host in ('trafficwatchni.com','www.trafficwatchni.com') else 'feed-host' if host=='rss.trafficwatchni.com' else 'other-host')
+                kind=(('missing-permalink-guid' if r.get('_guid_permalink') is True else 'missing-opaque-guid') if not link else 'relative' if not parts_url.scheme and not parts_url.netloc else 'credentials-or-port' if parts_url.netloc.lower()!=host else 'official-host' if host in ('trafficwatchni.com','www.trafficwatchni.com') else 'feed-host' if host=='rss.trafficwatchni.com' else 'other-host')
                 rejected_link_shapes[kind]=rejected_link_shapes.get(kind,0)+1
                 continue
             out[str(key)]={**p,'id':nation+':'+str(key),'name':title[:160],'time':stamp,'detail':txt(r.get('description'))[:280],'nation':nation,'url':link if safe else None}
