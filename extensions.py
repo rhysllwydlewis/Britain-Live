@@ -96,7 +96,7 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
     def road_feed(url,nation,strict_links=False):
         raw=fetch(url);root=ET.fromstring(raw)
         if root.tag.split('}')[-1].lower()=='rss' and not any(c.tag.split('}')[-1].lower()=='channel' for c in root):raise ValueError('Missing RSS channel')
-        entries=rss(raw);out={};missing_identity=0;rejected_links=0
+        entries=rss(raw);out={};missing_identity=0;rejected_links=0;link_diagnostics=set()
         for r in entries:
             title=txt(r.get('title')); key=r.get('guid') or r.get('link')
             if not title or not key:
@@ -105,15 +105,26 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
             if len(parts)==2:p=point(*parts)
             if not p:p=point(r.get('lat'),r.get('long') or r.get('lon'))
             stamp=iso(r.get('pubdate') or r.get('updated') or r.get('date'))
-            link=r.get('link') or '';parts_url=urlsplit(link)
-            host=(parts_url.hostname or '').lower()
+            link=r.get('link') or ''
+            try:
+                parts_url=urlsplit(link);host=(parts_url.hostname or '').lower()
+            except ValueError:
+                rejected_links+=1;link_diagnostics.add('malformed URL');continue
             # Older official RSS items may publish HTTP links. Upgrade only the known NI website hosts, preserving the path, query and fragment.
             if strict_links and parts_url.scheme=='http' and host in ('trafficwatchni.com','www.trafficwatchni.com') and parts_url.netloc.lower()==host:
                 link=parts_url._replace(scheme='https').geturl();parts_url=urlsplit(link)
             safe=parts_url.scheme=='https' and parts_url.netloc.lower()==host and host in (('trafficwatchni.com','www.trafficwatchni.com') if strict_links else ('traffic.wales','www.traffic.wales','trafficwatchni.com','www.trafficwatchni.com'))
             if strict_links and not safe:
-                rejected_links+=1;continue
+                rejected_links+=1
+                # Log only bounded scheme and hostname, never paths, query strings or credentials.
+                if len(link_diagnostics)<8:
+                    scheme=re.sub(r'[^a-zA-Z0-9+.-]','?',parts_url.scheme)[:20] or 'relative'
+                    domain=re.sub(r'[^a-zA-Z0-9.-]','?',host)[:100] or 'no-host'
+                    link_diagnostics.add(scheme+'://'+domain+(' (authority mismatch)' if parts_url.netloc and parts_url.netloc.lower()!=host else ''))
+                continue
             out[str(key)]={**p,'id':nation+':'+str(key),'name':title[:160],'time':stamp,'detail':txt(r.get('description'))[:280],'nation':nation,'url':link if safe else None}
+        if strict_links and (rejected_links or missing_identity):
+            raise ValueError(f'Incomplete NI traffic feed: {len(entries)} entries, {missing_identity} missing title/identity, {rejected_links} non-approved links; origins: '+', '.join(sorted(link_diagnostics)))
         if entries and not out:raise ValueError(f'Unrecognised traffic feed: {len(entries)} entries, {missing_identity} missing title/identity, {rejected_links} non-approved links')
         return list(out.values())
     def traffic():return road_feed(TRAFFIC,'Wales')
