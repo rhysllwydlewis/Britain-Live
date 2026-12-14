@@ -257,3 +257,18 @@ header{gap:17px;padding:0 22px;background:linear-gradient(100deg,#0b1826,#142a40
 .right[data-view=overview] .provider-breakdown .provider-row b{font-size:14px}
 .right[data-view=sewage] .tr{min-height:26px;font-size:13px}
 .right[data-view=sewage] .tr b{font-size:14px}
+
+/* Overview coverage is a separate phase, not an extra broadcast category. */
+.coverage-panel{flex:1;min-height:0;--tone:#9fc4da}
+.coverage-panel .coverage-intro{font-size:18px;color:#bfd2e0;margin:7px 0 12px;line-height:1.4}
+.coverage-matrix{width:100%;table-layout:fixed;border-collapse:collapse;font-size:15px;text-align:center}
+.coverage-matrix th:first-child{width:33%;text-align:left;overflow-wrap:normal}
+.coverage-matrix th{font-weight:600;color:#dbe8f3;padding:8px 3px}
+.coverage-matrix td{padding:9px 2px;border-bottom:1px solid #30485d}
+.coverage-matrix tbody th{border-bottom:1px solid #30485d}
+.coverage-state{display:block;padding:5px 1px;border-radius:4px;font-size:14px;font-weight:700;line-height:1.15;white-space:nowrap}
+.coverage-state.reporting{background:#24463d;color:#a7e2c0}
+.coverage-state.partial{background:#473b2b;color:#f2d29a}
+.coverage-state.unavailable{background:#4c3036;color:#f4b8b8}
+.coverage-state.not_configured{background:#293847;color:#b5c4d4}
+.coverage-explain{font-size:16px;color:#bdceda;line-height:1.45;margin:15px 0 0}

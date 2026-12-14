@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 WORKDIR /app
-COPY server.py energy.py extensions.py operations.py reconciliation.py ./
+COPY server.py energy.py extensions.py operations.py reconciliation.py waze_traffic.py coverage_registry.py ni_grid.py ./
 COPY public ./public
 RUN groupadd -r britain && useradd -r -g britain -d /app -s /usr/sbin/nologin britain && mkdir -p /tmp/britain-live && chown britain:britain /tmp/britain-live
 USER britain

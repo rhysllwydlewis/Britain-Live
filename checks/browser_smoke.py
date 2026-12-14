@@ -28,6 +28,7 @@ er('traffic_london',[{'id':'London:test','name':'TEST — London road disruption
 er('traffic_ni',[{'id':'ni','name':'TEST — road notice','time':now,'detail':'Fixture, not live','url':'https://trafficwatchni.com/twni/traffic-news','nation':'Northern Ireland'}])
 er('traffic',[{'id':str(i),'name':'TEST — trunk road notice '+str(i),'time':now,'detail':'Example published incident — test data only',**({'lat':51.5+i*.05,'lon':-3.2} if i<2 else {})} for i in range(6)])
 er('energy_sites',[{'id':'site','name':'TEST — renewable project','time':now,'lat':54.0,'lon':-2.0,'value':600,'technology':'Wind Onshore'}])
+er('energy_ni_demand',[{'id':'NI:demand:test','time':now,'value':1400,'unit':'MW','region':'NI'}]);er('energy_ni_wind',[{'id':'NI:wind:test','time':now,'value':700,'unit':'MW','region':'NI'}])
 er('energy_demand',series);er('energy_frequency',[{**x,'value':49.95+i*.012} for i,x in enumerate(series)])
 er('energy_forecast',[{**x,'time':(dt.datetime.now(dt.timezone.utc)+dt.timedelta(minutes=i*30)).isoformat()} for i,x in enumerate(series)])
 er('energy_price',[{**x,'value':85+i*7} for i,x in enumerate(series)])
@@ -113,6 +114,13 @@ with sync_playwright() as p:
  for k in ['overview','weather','flood','quake','air','sewage']:
   if k!='overview':page.evaluate(f'setScene("{k}")');page.wait_for_timeout(1600)
   fits=page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');print(page.evaluate("[...document.querySelectorAll('#detail,#source,.scene,.overview-grid,.overview-card,.citystrip')].map(e=>[e.className,e.id,e.getBoundingClientRect().top,e.getBoundingClientRect().bottom])"));print(k,page.locator('#title').inner_text(),fits);assert fits,k;print('rail sizes',page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>[e.querySelector('h2').textContent,e.scrollHeight,e.clientHeight,e.getBoundingClientRect().bottom])"));assert page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].every(e=>e.scrollHeight<=e.clientHeight+2 && e.getBoundingClientRect().bottom<=document.querySelector('main').getBoundingClientRect().bottom)"), 'left rail clipping';page.screenshot(path=str(out/(k+'.png')))
+ # Overview coverage phase uses actual API registry and must fit the broadcast.
+ page.evaluate('setScene("overview")');wait_for(page,'!changing&&scene==="overview"')
+ page.evaluate('started=performance.now()-19000');wait_for(page,'weatherPhase===1 && !!document.querySelector(".coverage-matrix")')
+ assert page.locator('.coverage-matrix tbody tr').count()==12
+ assert page.locator('.coverage-matrix tbody tr').first.locator('td').count()==4
+ assert page.evaluate('document.querySelector(".coverage-panel").scrollHeight<=document.querySelector(".coverage-panel").clientHeight+2')
+ page.screenshot(path=str(out/'overview-coverage.png'))
  # Real animation clock drives the underline; only one normal tab has a fill.
  page.evaluate('setScene("weather")');wait_for(page,'!changing&&scene==="weather"')
  page.evaluate('started=performance.now()-duration*.25;updateCategoryProgress()')
@@ -130,6 +138,9 @@ with sync_playwright() as p:
  page.evaluate('setScene("energy")');wait_for(page,'!changing && scene==="energy"')
  for panel in range(6):
   page.evaluate(f'energyPanel={panel};started=performance.now()-{panel*12000};render()')
+  if panel==0:
+   assert 'Northern Ireland' in page.locator('#detail').inner_text()
+   assert 'Supported by EirGrid Group Data' in page.locator('#source').inner_text()
   page.wait_for_timeout(300)
   assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom<=document.querySelector("#source").getBoundingClientRect().top'),('energy detail',panel)
   assert page.evaluate("[...document.querySelectorAll('.railpanel')].every(e=>e.scrollHeight<=e.clientHeight+2 && e.scrollWidth<=e.clientWidth+2)"),('energy rail',panel)
