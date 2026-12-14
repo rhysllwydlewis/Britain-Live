@@ -17,6 +17,7 @@ def warnings():
     if not out:raise ValueError('No service layers')
     return out
 def scotland():
+    csv.field_size_limit(4_000_000)
     url='https://downloads.srwr.scot/export/disruptions-daily/'
     with urlopen(Request(url,headers={'User-Agent':'BritainLive source qualification'}),timeout=30) as r:
         data=r.read(50_000_001);last=r.headers.get('Last-Modified');actual=r.geturl().split('?',1)[0]
