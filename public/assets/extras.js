@@ -35,7 +35,7 @@ const Extras=(()=>{
    railBox(k,'MARINE COVERAGE','Feed status',states([['Tide gauges','coastal'],['Wave model','marine']])+'<div class="context-note">Gauge heights are not wave heights. Modelled waves are not buoy observations. Not for navigation.</div>');
   }
   const key=trafficMode(phase),r=get(key),mapped=r.filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon));
-  return railBox(k,'REGIONAL NOTICES','Published reports','<div class="context-stat-grid">'+mini(roadLabel(key),active(key)?fmt(r.length):'—','notices')+mini('Reporting feeds',roadRegions().filter(([,id])=>active(id)).length+' / '+roadRegions().length)+'</div>'+states(roadRegions()))+
+  return railBox(k,'REGIONAL NOTICES','Published reports','<div class="context-stat-grid">'+mini(roadLabel(key),active(key)?fmt(r.length):'—',key==='traffic_scotland_works'?'phases':'notices')+mini('Reporting feeds',roadRegions().filter(([,id])=>active(id)).length+' / '+roadRegions().length)+'</div>'+states(roadRegions()))+
    railBox(k,'MAP COVERAGE',roadLabel(key),'<div class="context-stat-grid">'+mini('Mapped',active(trafficMode(phase))?fmt(mapped.length):'—')+mini('Unmapped',active(trafficMode(phase))?fmt(r.length-mapped.length):'—')+'</div><p class="railnote">Only provider-supplied locations are plotted. Missing coordinates do not mean a road is clear.</p>')+
    railBox(k,'NETWORK SCOPE','Partial UK',states([['England outside London (official)',null],['Scotland live incidents',null],...(trafficKeys().includes('traffic_waze')?[]:[['Waze partner access',null]])])+'<div class="context-note">Selected regional road feeds only. Not an all-UK road or rail status.</div>');
  }
@@ -61,9 +61,9 @@ const Extras=(()=>{
  }
  function map(k,phase){
   const mode=k==='coastal'?coastalMode(phase):k==='traffic'?trafficMode(phase):k;
-  const r=k==='outlook'?forecast(phase):get(mode);
+  const r=k==='outlook'?forecast(phase):mode==='traffic_scotland_works'?get(mode).filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon)).slice(0,150):get(mode);
   for(const x of r){if(!Number.isFinite(x.lat)||!Number.isFinite(x.lon))continue;const [a,b]=project(x.lon,x.lat);
-   if(mode==='traffic_scotland_works'){if(r.indexOf(x)<150){mapMarker('warning',a,b,14,'#e6ba70');if(r.indexOf(x)<3)city(x.name,'',a,b,false,4,17);}continue;}
+   if(mode==='traffic_scotland_works'){mapMarker('warning',a,b,14,'#e6ba70');if(r.indexOf(x)<3)city(x.name,'',a,b,false,4,17);continue;}
    if(k==='traffic'){mapMarker('warning',a,b,24,'#e6ba70');city(x.name,'',a,b,false,5,21);}
    else if(mode==='marine'){mapMarker('marker-overflow',a,b,Math.min(33,18+x.value*3),'#82d0ec');city(x.name,fmt(x.value,1)+' m',a,b,false,4,19);}
    else if(k==='coastal'){mapMarker('marker-overflow',a,b,21,'#82d0ec');city(x.name,fmt(x.value,2)+' m',a,b,false,4,17);}
