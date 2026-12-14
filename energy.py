@@ -7,7 +7,11 @@ ELEXON='https://data.elexon.co.uk/bmrs/api/v1'
 CI='https://api.carbonintensity.org.uk'
 UKPN='https://ukpowernetworks.opendatasoft.com/api/explore/v2.1/catalog/datasets/ukpn-national-energy-outage'
 NPG='https://northernpowergrid.opendatasoft.com/api/explore/v2.1/catalog/datasets/live-power-cuts-data'
-OPERATORS=('UK Power Networks','Northern Powergrid')
+OPERATORS=('UK Power Networks','Northern Powergrid','National Grid Electricity Distribution','SSEN','SP Energy Networks','Electricity North West','NIE Networks')
+NGED='https://connecteddata.nationalgrid.co.uk/api/3/action/'
+NGED_RESOURCE='292f788f-4339-455b-8cc0-153e14509d4d'
+SSEN='https://external.distribution.prd.ssen.co.uk/opendataportal-prd/v4/api/getallfaults'
+OUTAGE_SOURCES=((OPERATORS[0],UKPN),(OPERATORS[1],NPG),(OPERATORS[2],NGED),(OPERATORS[3],SSEN))
 FUELS={'BIOMASS','CCGT','COAL','INTELEC','INTEW','INTFR','INTGRNL','INTIFA2','INTIRL','INTNED','INTNEM','INTNSL','INTVKL','NPSHYD','NUCLEAR','OCGT','OIL','OTHER','PS','WIND'}
 REGIONS={1:(57.4,-4.5),2:(55.8,-3.7),3:(54.0,-2.7),4:(55.0,-1.7),5:(53.8,-1.1),6:(53.1,-3.4),7:(51.7,-3.6),8:(52.6,-2.0),9:(52.8,-.8),10:(52.4,1.0),11:(50.7,-3.6),12:(51.3,-1.8),13:(51.5,-.13),14:(51.2,.7)}
 UTC=dt.timezone.utc
@@ -176,20 +180,74 @@ def create_feeds(js,iso,num,txt,point):
         if any(not fresh(x['updated'],OUTAGE_MAX_AGE) for x in out):
             raise ValueError('Active outage records overdue')
         return out,resolutions
+    def nged_outages():
+        meta=request(NGED,'package_show',{'id':'live-power-cuts'})
+        if meta.get('success') is not True:raise ValueError('NGED metadata not available')
+        resources=(meta.get('result') or {}).get('resources') or []
+        resource=next((x for x in resources if x.get('id')==NGED_RESOURCE),{})
+        stamp=iso(resource.get('last_modified'))
+        if not fresh(stamp,OUTAGE_MAX_AGE):raise ValueError('NGED dataset overdue')
+        raw=[];expected=None;offset=0
+        while True:
+            payload=request(NGED,'datastore_search',{'resource_id':NGED_RESOURCE,'limit':100,'offset':offset})
+            if payload.get('success') is not True:raise ValueError('NGED datastore unavailable')
+            page=payload.get('result') or {};items=page.get('records');total=page.get('total')
+            if not isinstance(items,list) or type(total) is not int or not 0<=total<=5000 or page.get('total_was_estimated') is True:raise ValueError('NGED invalid pagination')
+            if expected is None:expected=total
+            if total!=expected or len(raw)+len(items)>expected:raise ValueError('NGED changed during pagination')
+            raw.extend(items)
+            if len(raw)==expected:break
+            if not items:raise ValueError('NGED incomplete data')
+            offset+=len(items)
+        out={}
+        for x in raw:
+            i=txt(x.get('Incident ID'));t=iso(x.get('Start Time'));updated=iso(x.get('Upload Date'));n=num(x.get('Confirmed Off'));status=txt(x.get('Status')).lower()
+            if not i or not t or not fresh(updated,OUTAGE_MAX_AGE) or n is None or n<0 or n!=int(n) or status not in ('in progress','awaiting','complete','completed','restored','closed','cancelled'):raise ValueError('NGED invalid or overdue incident')
+            if status not in ('in progress','awaiting') or n==0:continue
+            if dt.datetime.fromisoformat(t)>dt.datetime.now(UTC)+dt.timedelta(seconds=120):continue
+            coord=point(x.get('Location Latitude'),x.get('Location Longitude'))
+            row={'id':'NGED:'+i,'name':txt(x.get('Region')) or 'National Grid Electricity Distribution','company':OPERATORS[2],'customers':int(n),'time':t,'updated':updated,'etr':iso(x.get('ETR')),'detail':'NGED confirmed off supply','countBasis':'confirmed'}
+            if coord:row.update(lat=round(coord['lat'],2),lon=round(coord['lon'],2))
+            if i in out:raise ValueError('NGED duplicate incident identity')
+            out[i]=row
+        return list(out.values()),[],stamp
+    def ssen_outages():
+        payload=request(SSEN)
+        stamp=iso(payload.get('timestampUtc'));items=payload.get('faults')
+        if not fresh(stamp,OUTAGE_MAX_AGE) or not isinstance(items,list) or len(items)>5000:raise ValueError('SSEN fault feed overdue or invalid')
+        out={}
+        for x in items:
+            i=txt(x.get('reference'));kind=txt(x.get('type'));status=txt(x.get('jobStatus'));n=num(x.get('customerCount'))
+            if not i or not kind or n is None or n<0 or n!=int(n):raise ValueError('SSEN invalid fault record')
+            # The published API includes future planned entries. Only report
+            # positive-count HV/LV faults with observed active job states.
+            if kind=='PSI' or n==0:continue
+            if kind not in ('HV','LV') or status not in ('A','I','OR'):raise ValueError('SSEN unrecognised positive-count fault state')
+            t=iso(x.get('loggedAtUtc'));loc=x.get('location') or {}
+            if not t:raise ValueError('SSEN fault timestamp missing')
+            if dt.datetime.fromisoformat(t)>dt.datetime.now(UTC)+dt.timedelta(seconds=120):continue
+            coord=point(loc.get('latitude'),loc.get('longitude'))
+            row={'id':'SSEN:'+i,'name':txt(x.get('title')) or 'SSEN area','company':'SSEN','customers':int(n),'time':t,'updated':stamp,'etr':iso(x.get('estimatedRestorationTimeUtc')),'detail':'SSEN reported affected customers · HV/LV faults','countBasis':'reported'}
+            if coord:row.update(lat=round(coord['lat'],2),lon=round(coord['lon'],2))
+            if i in out:raise ValueError('SSEN duplicate fault identity')
+            out[i]=row
+        return list(out.values()),[],stamp
     def outages():
         def provider(name,base):
             try:
-                raw,stamp=ods(base);rr,resolutions=normalize_outages(name,raw,stamp)
-                return name,rr,resolutions,{'status':'available','customers':sum(x['customers'] for x in rr),'incidents':len(rr),'updated':stamp}
+                if name==OPERATORS[2]:rr,resolutions,stamp=nged_outages()
+                elif name=='SSEN':rr,resolutions,stamp=ssen_outages()
+                else:raw,stamp=ods(base);rr,resolutions=normalize_outages(name,raw,stamp)
+                return name,rr,resolutions,{'status':'available','customers':sum(x['customers'] for x in rr),'incidents':len(rr),'updated':stamp,'countBasis':'reported' if name=='SSEN' else 'confirmed'}
             except Exception as exc:
                 print(name,'power-cut feed:',str(exc)[:160],flush=True)
                 return name,[],[],{'status':'unavailable','customers':None,'incidents':None}
-        out=[];coverage={};resolutions=[]
-        with ThreadPoolExecutor(max_workers=len(OPERATORS)) as pool:
-            results=pool.map(provider,OPERATORS,(UKPN,NPG))
+        out=[];coverage={name:{'status':'not_configured','customers':None,'incidents':None} for name in OPERATORS};resolutions=[]
+        with ThreadPoolExecutor(max_workers=len(OUTAGE_SOURCES)) as pool:
+            results=pool.map(provider,*zip(*OUTAGE_SOURCES))
             for name,rr,closed,info in results:out.extend(rr);resolutions.extend(closed);coverage[name]=info
         if not any(x['status']=='available' for x in coverage.values()):raise ValueError('No outage operators reporting')
         return {'rows':sorted(out,key=lambda x:(-x['customers'],x['id'])),'coverage':coverage,'resolutions':resolutions}
     elex='Contains BMRS data © Elexon Limited copyright and database right '+str(dt.datetime.now(UTC).year)
     ci='Carbon Intensity API (NESO and partners) · CC BY 4.0'
-    return {'energy_demand':(demand,300,1200,elex),'energy_generation':(generation,300,900,elex),'energy_frequency':(frequency,60,300,elex),'energy_forecast':(forecast,900,3600,elex),'energy_price':(price,600,1800,elex),'energy_notices':(notices,300,900,elex),'energy_carbon':(carbon,600,1800,ci),'energy_mix':(mix,600,1800,ci),'energy_regions':(regions,600,1800,ci),'powercuts':(outages,300,900,'UK Power Networks · CC BY 4.0; Northern Powergrid · Open Data Licence v1.0')}
+    return {'energy_demand':(demand,300,1200,elex),'energy_generation':(generation,300,900,elex),'energy_frequency':(frequency,60,300,elex),'energy_forecast':(forecast,900,3600,elex),'energy_price':(price,600,1800,elex),'energy_notices':(notices,300,900,elex),'energy_carbon':(carbon,600,1800,ci),'energy_mix':(mix,600,1800,ci),'energy_regions':(regions,600,1800,ci),'powercuts':(outages,300,900,'UK Power Networks · CC BY 4.0; Northern Powergrid · Open Data Licence v1.0; SSEN Distribution · CC BY 4.0; National Grid Electricity Distribution · Connected Data Portal')}

@@ -13,7 +13,7 @@ class EnergyTests(unittest.TestCase):
  def test_zero_confirmed_is_not_missing(self):
   def js(url):return {'total_count':0,'results':[]} if '/records' in url else {'metas':{'default':{'data_processed':server.now()}}}
   out=energy.create_feeds(js,server.iso,server.num,server.txt,server.point)['powercuts'][0]()
-  self.assertEqual(out['rows'],[]);self.assertTrue(all(x['status']=='available' for x in out['coverage'].values()))
+  self.assertEqual(out['rows'],[]);self.assertTrue(all(out['coverage'][n]['status']=='available' for n in energy.OPERATORS[:2]))
  def test_generation_complete_interval(self):
   stamp=server.now()
   raw=[{'startTime':stamp,'publishTime':stamp,'fuelType':f,'generation':-100 if f=='INTFR' else 200} for f in energy.FUELS]
@@ -131,7 +131,7 @@ class EnergyTests(unittest.TestCase):
   from unittest.mock import patch
   fresh=server.now();old=(dt.datetime.now(server.UTC)-dt.timedelta(minutes=91)).isoformat()
   def row(name,t,n):return {'id':name,'company':name,'customers':n,'updated':t,'time':t}
-  uk,npg=energy.OPERATORS
+  uk,npg=energy.OPERATORS[:2]
   state={'powercuts':{'rows':[row(uk,old,100),row(npg,fresh,25)],'fetchedAt':fresh,'source':'test',
    'coverage':{uk:{'status':'available','customers':100,'incidents':1,'updated':old},npg:{'status':'available','customers':25,'incidents':1,'updated':fresh}}}}
   with patch.object(server,'STATE',state):
@@ -156,3 +156,23 @@ class EnergyTests(unittest.TestCase):
    f=server.snapshot()['feeds']
    self.assertEqual(f['energy_generation']['status'],'stale')
    self.assertEqual(f['energy_forecast']['status'],'stale')
+
+ def test_new_open_outage_sources_and_stale_nged(self):
+  import datetime as dt
+  stamp=server.now();old=(dt.datetime.now(server.UTC)-dt.timedelta(hours=2)).isoformat()
+  def run(nged_stamp):
+   def js(url):
+    if url.startswith(energy.SSEN):
+     return {'timestampUtc':stamp,'faults':[{'reference':'x','title':'DD4 Area','type':'LV','jobStatus':'A','loggedAtUtc':stamp,'customerCount':130,'location':{'latitude':56.47,'longitude':-2.9}},{'reference':'planned','type':'PSI','jobStatus':'','customerCount':100}]}
+    if 'package_show' in url:return {'success':True,'result':{'resources':[{'id':energy.NGED_RESOURCE,'last_modified':nged_stamp}]}}
+    if 'datastore_search' in url:return {'success':True,'result':{'total':1,'records':[{'Incident ID':'g','Start Time':stamp,'Upload Date':nged_stamp,'Region':'South Wales','Confirmed Off':220,'Status':'In Progress','Location Latitude':51.5,'Location Longitude':-3.1}]}}
+    if '/records' in url:return {'total_count':0,'results':[]}
+    return {'metas':{'default':{'data_processed':stamp}}}
+   return energy.create_feeds(js,server.iso,server.num,server.txt,server.point)['powercuts'][0]()
+  a=run(stamp);self.assertEqual(len(a['coverage']),7)
+  self.assertEqual(a['coverage']['SSEN']['customers'],130)
+  self.assertEqual(a['coverage'][energy.OPERATORS[2]]['customers'],220)
+  self.assertEqual(sum(x['customers'] for x in a['rows']),350)
+  self.assertEqual(next(x for x in a['rows'] if x['company']=='SSEN')['countBasis'],'reported')
+  b=run(old);self.assertEqual(b['coverage'][energy.OPERATORS[2]]['status'],'unavailable')
+  self.assertEqual(sum(x['customers'] for x in b['rows']),130)

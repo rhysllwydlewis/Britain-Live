@@ -144,3 +144,5 @@ Incident straps include provider-supplied impact, source, time and estimated res
 
 ## Broadcast continuity — V2.6
 The browser saves its rotation position and elapsed time every second and on page hide. Refresh resumes the actual scene/sub-panel and accounts for elapsed wall time. A fresh tab in the same browser profile can use the last shared checkpoint; independent browsers are not synchronised. Pending incidents must be revalidated against the live API before they resume. Stale or unavailable data is never restored as live.
+
+Coverage V2.6 adds the official Southern Water Stream layer, SSEN's documented PowerTrack open endpoint and National Grid Electricity Distribution's published CKAN datastore. All seven electricity network groups are represented as reporting, unavailable or not connected. Freshness is independently enforced; SSEN reports affected customers and NGED counts confirmed off supply only. Sources not supplying a current valid payload are not counted as live.

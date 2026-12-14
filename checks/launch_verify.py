@@ -45,9 +45,9 @@ def check():
     if os.getenv('GITHUB_SHA'):assert ready.get('revision')==os.environ['GITHUB_SHA'],('Wrong build revision',ready)
     report['energy_feed_status']={key:compact['feeds'][key]['status'] for key in energy_keys}
     report['powercut_coverage']=compact['feeds']['powercuts'].get('coverage',{})
-    assert set(report['powercut_coverage'])=={'UK Power Networks','Northern Powergrid'},report['powercut_coverage']
-    assert all(v['status']=='available' for v in report['powercut_coverage'].values()),report['powercut_coverage']
-    assert sum(v['customers'] for v in report['powercut_coverage'].values())==sum(x['customers'] for x in compact['feeds']['powercuts']['rows']),report['powercut_coverage']
+    assert len(report['powercut_coverage'])==7,report['powercut_coverage']
+    assert all(report['powercut_coverage'][n]['status']=='available' for n in ('UK Power Networks','Northern Powergrid')),report['powercut_coverage']
+    assert sum(v['customers'] for v in report['powercut_coverage'].values() if v['status']=='available')==sum(x['customers'] for x in compact['feeds']['powercuts']['rows']),report['powercut_coverage']
     report['broadcast_bytes_compressed']=wire
     report['monitor_totals']=totals
     print('Compact OBS payload:',wire,'bytes, exact full-data totals:',totals,flush=True)

@@ -244,3 +244,6 @@ header{gap:17px;padding:0 22px;background:linear-gradient(100deg,#0b1826,#142a40
 .breaking-copy b{font-size:20px;line-height:1.17}
 .breaking-copy small{font-size:13px;line-height:1.2;color:#303b40}
 .breaking-overlay::before,.breaking-overlay::after{background:#36454c}
+
+/* Seven network rows in the outage scene; retain readable 1080p safe areas. */
+.right[data-view=energy][data-energy-panel="2"] #detail .tr{padding-top:5px;padding-bottom:5px;min-height:29px}.right[data-view=energy][data-energy-panel="2"] .energy-coverage-note{margin-top:5px}
