@@ -194,6 +194,14 @@ with sync_playwright() as p:
   page.screenshot(path=str(out/(extra+'-second.png')))
  ops=b.new_page(viewport={'width':1440,'height':1000});ops.goto(origin+'/ops');ops.locator('#token').fill(os.environ['OPS_TOKEN']);ops.locator('#auth button').click();wait_for(ops,'!document.querySelector("#dashboard").hidden');assert ops.locator('#feeds tr').count()>=10;ops.screenshot(path=str(out/'operations.png'));ops.close()
  page.evaluate('setScene("flood")');wait_for(page,'!changing && scene==="flood"');page.evaluate('started=performance.now()-12000');wait_for(page,'weatherPhase===1 && target.z===2');assert page.locator('#mapnote').inner_text().startswith('Existing warning area');page.evaluate('started=performance.now()-25000');wait_for(page,'weatherPhase===2 && target.z<1');assert 'Scottish water levels' in page.locator('#title').inner_text();assert 'SEPA' in page.locator('#source').inner_text();print('existing-event map tour and Scottish gauge phase passed')
+ page.evaluate('setScene("sewage")');wait_for(page,'!changing && scene==="sewage"');page.evaluate('started=performance.now()-12000');wait_for(page,'weatherPhase===1');page.evaluate('started=performance.now()-22000');wait_for(page,'weatherPhase===2 && waterResourceView()')
+ assert 'Water resources & restrictions' in page.locator('#title').inner_text()
+ assert '66.5' in page.locator('#summary').inner_text()
+ assert 'not live outages' in page.locator('#detail').inner_text()
+ assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2')
+ page.screenshot(path=str(out/'water-resources.png'))
+ page.evaluate('setScene("flood")');wait_for(page,'!changing && scene==="flood"')
+
  page.evaluate('setScene("quake",{...rows("quake")[0],topic:"quake",detectedAt:new Date().toISOString()})');wait_for(page,'!changing&&focus?.topic==="quake"');assert page.locator('#title').inner_text()=='Example earthquake';assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');page.screenshot(path=str(out/'incident.png'));page.evaluate('started=performance.now()-duration-100');page.wait_for_timeout(850);assert page.locator('#title').inner_text()!='Example earthquake';print('automatic rotation resumed');
  page.evaluate('''async()=>{window.fetch=async()=>({ok:true,json:async()=>({...data,feeds:{...data.feeds,weather:{...data.feeds.weather,status:"stale"},weather_grid:{...data.feeds.weather_grid,status:"stale"}}})});while(polling||changing)await new Promise(r=>setTimeout(r,25));await poll();setScene("weather");}''');wait_for(page,'!changing&&!polling&&scene==="weather"&&!active("weather")');assert '—' in page.locator('#summary').inner_text();print('stale data is not displayed as zero');print('errors',errors);assert not errors
  # Exercise the actual tile loader using an intercepted PNG, never a live-data claim.
