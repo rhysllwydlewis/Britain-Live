@@ -96,7 +96,7 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
     def road_feed(url,nation,strict_links=False):
         raw=fetch(url);root=ET.fromstring(raw)
         if root.tag.split('}')[-1].lower()=='rss' and not any(c.tag.split('}')[-1].lower()=='channel' for c in root):raise ValueError('Missing RSS channel')
-        entries=rss(raw);out={};missing_identity=0;rejected_links=0
+        entries=rss(raw);out={};missing_identity=0;rejected_links=0;rejected_link_shapes={}
         for r in entries:
             title=txt(r.get('title')); key=r.get('guid') or r.get('link')
             if not title or not key:
@@ -112,9 +112,14 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
                 link=parts_url._replace(scheme='https').geturl();parts_url=urlsplit(link)
             safe=parts_url.scheme=='https' and parts_url.netloc.lower()==host and host in (('trafficwatchni.com','www.trafficwatchni.com') if strict_links else ('traffic.wales','www.traffic.wales','trafficwatchni.com','www.trafficwatchni.com'))
             if strict_links and not safe:
-                rejected_links+=1;continue
+                rejected_links+=1
+                # Log only bounded, non-secret structural diagnostics. Never log URLs,
+                # query strings or user-controlled host names.
+                kind=('missing' if not link else 'relative' if not parts_url.scheme and not parts_url.netloc else 'credentials-or-port' if parts_url.netloc.lower()!=host else 'official-host' if host in ('trafficwatchni.com','www.trafficwatchni.com') else 'feed-host' if host=='rss.trafficwatchni.com' else 'other-host')
+                rejected_link_shapes[kind]=rejected_link_shapes.get(kind,0)+1
+                continue
             out[str(key)]={**p,'id':nation+':'+str(key),'name':title[:160],'time':stamp,'detail':txt(r.get('description'))[:280],'nation':nation,'url':link if safe else None}
-        if entries and not out:raise ValueError(f'Unrecognised traffic feed: {len(entries)} entries, {missing_identity} missing title/identity, {rejected_links} non-approved links')
+        if entries and not out:raise ValueError(f'Unrecognised traffic feed: {len(entries)} entries, {missing_identity} missing title/identity, {rejected_links} non-approved links; shapes={rejected_link_shapes}')
         return list(out.values())
     def traffic():return road_feed(TRAFFIC,'Wales')
     def traffic_ni():return road_feed(TRAFFIC_NI,'Northern Ireland',True)
