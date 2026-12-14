@@ -15,6 +15,8 @@ on:
       - 'seismic.py'
       - 'rainfall.py'
       - 'met_forecast.py'
+      - 'scottish_roadworks.py'
+      - 'test_scottish_roadworks.py'
       - 'test_met_forecast.py'
       - 'test_rainfall.py'
       - 'test_seismic.py'
@@ -56,8 +58,8 @@ jobs:
           set -o pipefail
           mkdir -p evidence
           git rev-parse HEAD | tee evidence/commit.txt
-          git ls-tree -r HEAD public checks server.py energy.py reconciliation.py operations.py extensions.py coverage_registry.py ni_grid.py seismic.py rainfall.py met_forecast.py test_met_forecast.py test_rainfall.py test_seismic.py test_ni_grid.py waze_traffic.py test_waze_traffic.py test_coverage_registry.py test_server.py test_energy.py test_operations.py Dockerfile railway.json > evidence/source-hashes.txt
-          python -m unittest -v test_server test_energy test_operations test_waze_traffic test_coverage_registry test_ni_grid test_seismic test_rainfall test_met_forecast 2>&1 | tee evidence/backend.txt
+          git ls-tree -r HEAD public checks server.py energy.py reconciliation.py operations.py extensions.py coverage_registry.py ni_grid.py seismic.py rainfall.py met_forecast.py scottish_roadworks.py test_scottish_roadworks.py test_met_forecast.py test_rainfall.py test_seismic.py test_ni_grid.py waze_traffic.py test_waze_traffic.py test_coverage_registry.py test_server.py test_energy.py test_operations.py Dockerfile railway.json > evidence/source-hashes.txt
+          python -m unittest -v test_server test_energy test_operations test_waze_traffic test_coverage_registry test_ni_grid test_seismic test_rainfall test_met_forecast test_scottish_roadworks 2>&1 | tee evidence/backend.txt
           node --check public/assets/broadcast-policy.js
           node checks/broadcast_policy_test.js
           node --check public/app.js
