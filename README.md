@@ -141,3 +141,8 @@ History is written atomically to DATA_DIR/history.json (default /tmp/britain-liv
 Checks: 16 backend fixture tests; all six scenes at 1920x1080; existing-event map zoom and return; incident interruption recovery; stale feed handling; simulated radar frame switching and fallback; no browser JavaScript exceptions. These are controlled tests, not proof of upstream connectivity or continuous uptime. Remaining acceptance gaps: live API validation and soak test on the target host; full UK flood/overflow coverage; original-render terrain detail.
 
 Incident straps include provider-supplied impact, source, time and estimated restoration when known, with distinct lifecycle labels and a same-browser operator queue monitor.
+
+## Broadcast continuity — V2.6
+The browser saves its rotation position and elapsed time every second and on page hide. Refresh resumes the actual scene/sub-panel and accounts for elapsed wall time. A fresh tab in the same browser profile can use the last shared checkpoint; independent browsers are not synchronised. Pending incidents must be revalidated against the live API before they resume. Stale or unavailable data is never restored as live.
+
+Coverage V2.6 adds the official Southern Water Stream layer, SSEN's documented PowerTrack open endpoint and National Grid Electricity Distribution's published CKAN datastore. All seven electricity network groups are represented as reporting, unavailable or not connected. Freshness is independently enforced; SSEN reports affected customers and NGED counts confirmed off supply only. Sources not supplying a current valid payload are not counted as live.

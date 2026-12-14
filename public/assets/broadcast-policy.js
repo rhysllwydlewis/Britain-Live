@@ -31,6 +31,18 @@ const BroadcastPolicy=(()=>{
   if(scene==='quake'&&rows.some(r=>r.magnitude>=4&&Date.parse(r.time)>now-86400000&&Date.parse(r.time)<=now))return 36000;
   return 30000;
  }
+ // Advance a saved normal-programming position using wall-clock time.
+ // Offline availability is unknown: subsequent scenes use standard durations.
+ function recoverPosition(saved,elapsedSinceSave){
+  if(!saved||!scenes.includes(saved.scene)||!Number.isFinite(saved.elapsed)||!Number.isFinite(saved.duration)||saved.duration<=0||saved.duration>72000||saved.elapsed<0||saved.elapsed>saved.duration)return null;
+  const downtime=Math.max(0,Number.isFinite(elapsedSinceSave)?elapsedSinceSave:0);
+  let idx=scenes.indexOf(saved.scene),elapsed=saved.elapsed+downtime,d=saved.duration;
+  if(elapsed<d)return {...saved,idx,elapsed,duration:d};
+  elapsed-=d;idx=(idx+1)%scenes.length;
+  elapsed%=342000; // nine 30s scenes and the 72s energy scene
+  for(let i=0;i<scenes.length;i++){d=scenes[idx]==='energy'?72000:30000;if(elapsed<d)return {scene:scenes[idx],idx,elapsed,duration:d,phase:0,energyPanel:0,target:{lat:55.35,lon:-3.5,z:.94},name:'',detail:'',cutId:null};elapsed-=d;idx=(idx+1)%scenes.length;}
+  return null;
+ }
  function progress(elapsed,duration){return Number.isFinite(elapsed)&&Number.isFinite(duration)&&duration>0?Math.max(0,Math.min(1,elapsed/duration)):0;}
  function incidentKind(e){return e?.incidentKind==='resolved'?'resolved':major(e)?'major':e?.incidentKind==='update'||e?.escalated?'update':'new';}
  function incidentLabel(e){return ({new:'NEW INCIDENT',update:'INCIDENT UPDATE',resolved:'INCIDENT RESOLVED',major:'MAJOR INCIDENT'})[incidentKind(e)];}
@@ -60,6 +72,6 @@ const BroadcastPolicy=(()=>{
   // A major report may override an operator hold, never another report or the gap.
   return urgent||(!held?queue[0]||null:null);
  }
- return {scenes,maxCategories,major,eligible,refresh,ordered,duration,select,incidentGapMs,progress,incidentHeadline,incidentKind,incidentLabel};
+ return {scenes,maxCategories,major,eligible,refresh,ordered,duration,select,incidentGapMs,progress,incidentHeadline,incidentKind,incidentLabel,recoverPosition};
 })();
 if(typeof module!=='undefined')module.exports=BroadcastPolicy;
