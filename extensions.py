@@ -6,6 +6,7 @@ UTC=dt.timezone.utc
 EA='https://environment.data.gov.uk/flood-monitoring/'
 TRAFFIC='https://traffic.wales/feeds/incidents-events/rss.xml'
 TRAFFIC_NI='https://rss.trafficwatchni.com/trafficwatchni_incidents_rss.xml'
+TFL='https://api.tfl.gov.uk/Road/all/Disruption?stripContent=true'
 MARINE='https://marine-api.open-meteo.com/v1/marine'
 SEA_SITES=(('Western Approaches',49.8,-6.8),('English Channel',50.2,-1.2),('Southern North Sea',52.1,2.1),('Cardigan Bay',52.3,-5.1),('Irish Sea',53.7,-5.1),('North Channel',55.1,-5.7),('Outer Hebrides',57.5,-8.5),('Northern North Sea',57.7,0.6),('Shetland waters',60.4,-1.9),('Celtic Sea',50.7,-8.2))
 
@@ -116,6 +117,37 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
         return list(out.values())
     def traffic():return road_feed(TRAFFIC,'Wales')
     def traffic_ni():return road_feed(TRAFFIC_NI,'Northern Ireland',True)
+    def traffic_london():
+        # TfL's current-disruptions endpoint has a published, keyless JSON schema.
+        # Dates and recurring schedules are checked independently; no inferred coordinates.
+        payload=js(TFL);at=dt.datetime.now(UTC);out={};recognised=0
+        if not isinstance(payload,list) or len(payload)>5000:raise ValueError('Invalid TfL road disruptions response')
+        for item in payload:
+            if not isinstance(item,dict):raise ValueError('Invalid TfL road disruption')
+            ident=txt(item.get('id'));name=txt(item.get('location'));start=iso(item.get('startDateTime'));end=iso(item.get('endDateTime'));stamp=iso(item.get('lastModifiedTime') or item.get('currentUpdateDateTime'))
+            if not ident or not name or not start or not end or not stamp:raise ValueError('Incomplete TfL road disruption')
+            recognised+=1
+            start_at,end_at,updated=map(dt.datetime.fromisoformat,(start,end,stamp))
+            if end_at<start_at or updated>at+dt.timedelta(minutes=5):raise ValueError('Invalid TfL disruption dates')
+            if not start_at<=at<=end_at or item.get('isProvisional') is True:continue
+            schedules=item.get('recurringSchedules') or []
+            if not isinstance(schedules,list):raise ValueError('Invalid TfL recurring schedule')
+            if schedules:
+                intervals=[]
+                for schedule in schedules:
+                    if not isinstance(schedule,dict):raise ValueError('Invalid TfL schedule entry')
+                    a,b=iso(schedule.get('startTime')),iso(schedule.get('endTime'))
+                    if not a or not b:raise ValueError('Incomplete TfL schedule entry')
+                    intervals.append((dt.datetime.fromisoformat(a),dt.datetime.fromisoformat(b)))
+                if not any(a<=at<=b for a,b in intervals):continue
+            geo=item.get('geography') or {};coords=geo.get('coordinates') if isinstance(geo,dict) and geo.get('type')=='Point' else None
+            p=point(coords[1],coords[0]) if isinstance(coords,list) and len(coords)==2 else {}
+            detail=' · '.join(filter(None,(txt(item.get('severity')),txt(item.get('subCategory') or item.get('category')),txt(item.get('currentUpdate') or item.get('comments')))))
+            row={**p,'id':'London:'+ident,'name':name[:160],'time':stamp,'detail':detail[:280],'nation':'England (London)','severity':txt(item.get('severity')),'url':'https://tfl.gov.uk/traffic/status/'}
+            if ident in out and out[ident]['time']>stamp:continue
+            out[ident]=row
+        if payload and not recognised:raise ValueError('Unrecognised TfL response')
+        return list(out.values())
     def sites():
         raw=fetch(REPD)
         try:decoded=raw.decode('utf-8-sig')
@@ -135,6 +167,7 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
         return sorted(out.values(),key=lambda x:-x['value'])[:200]
     return {'energy_sites':(sites,86400,172800,'DESNZ REPD October 2026, published 13 Nov · OGL v3.0 · selected operational projects ≥20 MW · approximate locations, not live output'),
             'marine':(marine,1800,5400,'Open-Meteo Marine API · model wave height and period at offshore samples · not navigational advice'),
+            'traffic_london':(traffic_london,300,1200,'Powered by TfL Open Data · published London road disruptions · not all England'),
             'traffic_ni':(traffic_ni,600,1800,'DfI Traffic Information and Control Centre · TrafficWatchNI · trunk roads and motorways'),
             'coastal':(coast,900,3600,'This uses Environment Agency tide gauge data from the real-time data API (Beta) · OGL v3.0 · sampled stations'),
             'traffic':(traffic,600,1800,'Traffic Wales © Crown copyright · motorway and trunk-road notices · Wales only')}
