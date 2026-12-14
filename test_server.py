@@ -206,4 +206,32 @@ class Tests(unittest.TestCase):
   with self.assertRaises(ValueError):run({'message':'API failure'})
   with self.assertRaises(ValueError):run([{'id':'broken'}])
 
+ def test_scottish_level_freshness_quality_and_datum(self):
+  from extensions import create_feeds
+  import datetime as dt
+  at=dt.datetime.now(server.UTC)
+  row={'type':'Feature','geometry':{'type':'Point','coordinates':[-4.2,56.3]},'properties':{'station_no':'123','station_name':'Example gauge','stationparameter_name':'Level','ts_unitsymbol':'m','ts_value':0.83,'q_code':254,'timestamp':at.isoformat()}}
+  def run(features):
+   return create_feeds(lambda url:{'type':'FeatureCollection','features':features},server.fetch,server.rss,server.iso,server.num,server.txt,server.point)['scottish_levels'][0]()
+  other=lambda **kw:{**row,'properties':{**row['properties'],**kw}}
+  result=run([row,other(station_no='stale',timestamp=(at-dt.timedelta(hours=3)).isoformat()),other(station_no='tidal',stationparameter_name='TidalLevel'),other(station_no='suspect',q_code=150)])
+  self.assertEqual(len(result),1);self.assertEqual(result[0]['value'],.83);self.assertEqual(result[0]['quality'],254);self.assertNotIn('severity',result[0])
+  with self.assertRaises(ValueError):run([other(q_code=150)])
+
+
+ def test_scottish_levels_expire_without_refetch_and_never_trigger_incidents(self):
+  import datetime as dt
+  at=dt.datetime.now(server.UTC)
+  current={'id':'SEPA:current','name':'Gauge','time':at.isoformat(),'value':.8,'quality':254,'unit':'m','lat':56.2,'lon':-4.2}
+  stale={**current,'id':'SEPA:stale','time':(at-dt.timedelta(hours=3)).isoformat()}
+  server.store('scottish_levels',[current,stale])
+  feed=server.snapshot()['feeds']['scottish_levels']
+  self.assertEqual(feed['status'],'available')
+  self.assertEqual([r['id'] for r in feed['rows']],['SEPA:current'])
+  server.store('scottish_levels',[stale])
+  feed=server.snapshot()['feeds']['scottish_levels']
+  self.assertEqual(feed['status'],'stale')
+  self.assertIsNone(feed['count'])
+  self.assertFalse(server.EVENT)
+
 if __name__=='__main__':unittest.main()

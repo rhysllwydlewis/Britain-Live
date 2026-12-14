@@ -6,6 +6,7 @@ UTC=dt.timezone.utc
 EA='https://environment.data.gov.uk/flood-monitoring/'
 TRAFFIC='https://traffic.wales/feeds/incidents-events/rss.xml'
 TRAFFIC_NI='https://rss.trafficwatchni.com/trafficwatchni_incidents_rss.xml'
+SEPA='https://timeseries.sepa.org.uk/KiWIS/KiWIS'
 TFL='https://api.tfl.gov.uk/Road/all/Disruption?stripContent=true'
 MARINE='https://marine-api.open-meteo.com/v1/marine'
 SEA_SITES=(('Western Approaches',49.8,-6.8),('English Channel',50.2,-1.2),('Southern North Sea',52.1,2.1),('Cardigan Bay',52.3,-5.1),('Irish Sea',53.7,-5.1),('North Channel',55.1,-5.7),('Outer Hebrides',57.5,-8.5),('Northern North Sea',57.7,0.6),('Shetland waters',60.4,-1.9),('Celtic Sea',50.7,-8.2))
@@ -117,6 +118,24 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
         return list(out.values())
     def traffic():return road_feed(TRAFFIC,'Wales')
     def traffic_ni():return road_feed(TRAFFIC_NI,'Northern Ireland',True)
+    def scottish_levels():
+        # SEPA's documented latest stage layer. Local gauge datums are not comparable;
+        # this is not an official flood warning or a ranking of flood risk.
+        params={'service':'kisters','type':'queryServices','datasource':0,'request':'getTimeseriesValueLayer','timeseriesgroup_id':41804,'format':'geojson','returnfields':'timestamp,ts_value,q_code','metadata':'true','md_returnfields':'station_name,station_no,ts_path,ts_unitsymbol,stationparameter_name'}
+        data=js(SEPA+'?'+urlencode(params));at=dt.datetime.now(UTC);out={}
+        if not isinstance(data,dict) or data.get('type')!='FeatureCollection' or not isinstance(data.get('features'),list):raise ValueError('Invalid SEPA level response')
+        for feature in data['features']:
+            if not isinstance(feature,dict):continue
+            p=feature.get('properties') or {};g=feature.get('geometry') or {}
+            if not isinstance(p,dict) or not isinstance(g,dict) or p.get('stationparameter_name')!='Level' or p.get('ts_unitsymbol')!='m':continue
+            quality=num(p.get('q_code'));stamp=iso(p.get('timestamp'));value=num(p.get('ts_value'));ident=txt(p.get('station_no'));name=txt(p.get('station_name'))
+            if quality not in (50,100,140,254) or not stamp or value is None or not ident or not name or not -300<=(at-dt.datetime.fromisoformat(stamp)).total_seconds()<=7200:continue
+            coords=g.get('coordinates');coord=point(coords[1],coords[0]) if g.get('type')=='Point' and isinstance(coords,list) and len(coords)==2 else {}
+            if not coord:continue
+            row={**coord,'id':'SEPA:'+ident,'name':name,'time':stamp,'value':value,'unit':'m','quality':int(quality)}
+            if ident not in out or stamp>out[ident]['time']:out[ident]=row
+        if not out:raise ValueError('No recent usable Scottish gauge readings')
+        return sorted(out.values(),key=lambda x:x['name'])
     def traffic_london():
         # TfL's current-disruptions endpoint has a published, keyless JSON schema.
         # Dates and recurring schedules are checked independently; no inferred coordinates.
@@ -167,6 +186,7 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
         return sorted(out.values(),key=lambda x:-x['value'])[:200]
     return {'energy_sites':(sites,86400,172800,'DESNZ REPD October 2026, published 13 Nov · OGL v3.0 · selected operational projects ≥20 MW · approximate locations, not live output'),
             'marine':(marine,1800,5400,'Open-Meteo Marine API · model wave height and period at offshore samples · not navigational advice'),
+            'scottish_levels':(scottish_levels,900,3600,'SEPA hydrometric data · Open Government Licence v3.0 · provisional local gauge levels, not warnings'),
             'traffic_london':(traffic_london,300,1200,'Powered by TfL Open Data · published London road disruptions · not all England'),
             'traffic_ni':(traffic_ni,600,1800,'DfI Traffic Information and Control Centre · TrafficWatchNI · trunk roads and motorways'),
             'coastal':(coast,900,3600,'This uses Environment Agency tide gauge data from the real-time data API (Beta) · OGL v3.0 · sampled stations'),

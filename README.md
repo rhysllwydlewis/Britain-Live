@@ -149,3 +149,6 @@ Coverage V2.6 adds the official Southern Water Stream layer, SSEN's documented P
 
 ## Additional regional transport coverage
 London road disruptions use the official TfL Unified API (`https://api.tfl.gov.uk/Road/all/Disruption?stripContent=true`), with provider-supplied coordinates and active date/schedule validation. Powered by TfL Open Data. The existing Transport category rotates Wales, Northern Ireland and London without adding a category. London does not represent England-wide coverage. Unavailable feeds stay distinct from zero notices.
+
+## Scottish water-level coverage
+SEPA's documented open hydrometric API (https://timeseriesdoc.sepa.org.uk/) returns latest inland gauge observations. Code 254 is unchecked; suspect readings, tidal gauges and readings older than two hours are excluded. Scottish gauge observations have a separate panel and marker legend within Flooding. They do not count as warnings or generate incident interruptions. Local gauge datums are not comparable. SEPA Open Government Licence v3.0. Official Scottish warnings still require a separate approved feed.
