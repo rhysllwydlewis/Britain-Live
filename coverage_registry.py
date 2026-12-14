@@ -20,7 +20,7 @@ def build(feeds):
     gap=lambda note:cell(note=note)
     result=[]
     def add(id,label,cells):result.append({'id':id,'label':label,'cells':dict(zip(NATIONS,cells))})
-    add('weather','Weather model',same('weather','partial','Sampled model locations; not observations'))
+    add('weather','Weather model',same('weather','partial','Sampled model locations; not observations') if feeds.get('weather',{}).get('status')=='available' else [cell(('weather_met',),'partial','MET Norway capital-city model sample only; primary unavailable') if any(r.get('name')==capital for r in (feeds.get('weather_met',{}).get('rows') or [])) and feeds.get('weather_met',{}).get('status')=='available' else cell(('weather',),'partial','Primary model unavailable') for capital in ('London','Cardiff','Edinburgh','Belfast')])
     add('warnings','Weather warnings',[gap('Official NSWWS not configured') for _ in NATIONS])
     add('flood','Flood warnings',[cell(('flood',),'reporting','EA warning service; not every watercourse'),gap('NRW not configured'),gap('SEPA warning feed not configured'),gap('No equivalent verified warning feed')])
     add('gauges','River levels',[cell(('english_levels',),'partial','EA inland stage gauges; not flood warnings'),gap('NRW not configured'),cell(('scottish_levels',),'partial','SEPA stage observations; not flood warnings'),gap('DfI gauges not configured')])
@@ -31,5 +31,5 @@ def build(feeds):
     add('powercuts','Power cuts',[cell(('powercuts',),note='Operator coverage; not all customers or incidents',providers=p,group='powercuts') for p in POWER])
     add('outlook','Daily outlook',same('weather','partial','Modelled selected sites'))
     add('coast','Coastal/marine',[cell(('marine',),'partial','Offshore model samples; tide-gauge nation inventory not verified') for _ in NATIONS])
-    add('traffic','Road traffic',[cell(('traffic_london',),'partial','London only; no England-wide official source'),cell(('traffic',),'partial','Wales strategic roads only'),gap('No Scottish official live source'),cell(('traffic_ni',),'partial','NI strategic roads only')])
+    add('traffic','Road traffic',[cell(('traffic_london',),'partial','London only; no England-wide official source'),cell(('traffic',),'partial','Wales strategic roads only'),cell(('traffic_scotland_works',),'partial','Daily registered road activities; no live incident feed') if 'traffic_scotland_works' in feeds else gap('No Scottish official live source'),cell(('traffic_ni',),'partial','NI strategic roads only')])
     return {'nations':list(NATIONS),'subjects':result,'definition':'Reporting means a configured service responded, not comprehensive coverage. Partial includes sampled/modelled data and restricted service areas. No feed is not zero incidents.'}

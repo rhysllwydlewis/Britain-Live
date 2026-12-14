@@ -21,6 +21,7 @@ data['feeds']['sewage']['coverage']={n:{'status':'available','monitors':1,'known
 # Labelled energy fixtures use the same normalized schema as production.
 def er(k,rr):data['feeds'][k]={'rows':rr,'status':'available','source':server.FEEDS[k][3],'fetchedAt':now,'history':[]}
 series=[{'id':str(i),'time':(dt.datetime.now(dt.timezone.utc)-dt.timedelta(minutes=(7-i)*30)).isoformat(),'value':30+i/2} for i in range(8)]
+er('rainfall_ea',[{'id':'EA-rain:test','name':'TEST — Rain gauge','time':now,'lat':52.1,'lon':-1.4,'value':1.2,'period':900,'unit':'mm'}])
 er('quake_induced',[{'id':'induced-test','name':'TEST — induced seismicity','time':now,'lat':56.7,'lon':-4,'magnitude':2.1}]);er('quake_emsc',[{'id':'EMSC:test','name':'TEST — supplementary catalogue','time':now,'lat':56.7,'lon':-4,'magnitude':2.1,'authority':'BGS'}])
 er('coastal',[{'id':str(i),'name':n,'lat':lat,'lon':lon,'time':now,'value':v,'unit':'mAOD'} for i,(n,lat,lon,v) in enumerate([('Avonmouth',51.5,-2.7,2.4),('Plymouth',50.4,-4.1,-.6),('Liverpool',53.4,-3,1.9),('Dover',51.1,1.3,.8),('Aberdeen',57.1,-2.1,1.5),('Lerwick',60.1,-1.1,-.1),('Milford Haven',51.7,-5,1.4)])])
 er('marine',[{'id':'wave-'+str(i),'name':n,'lat':lat,'lon':lon,'time':now,'value':v,'period':8.5} for i,(n,lat,lon,v) in enumerate([('Irish Sea',53.7,-5.1,2.1),('Celtic Sea',50.7,-8.2,4.2),('North Channel',55.1,-5.7,1.2)])])
@@ -121,6 +122,18 @@ with sync_playwright() as p:
  assert page.evaluate('Object.keys(data.seismicEvidence.emscMatches).length===1 && rows("quake").length===1')
  assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom<=document.querySelector("#source").getBoundingClientRect().top+2')
  page.screenshot(path=str(out/'quake-cross-check.png'))
+ page.evaluate('setScene("weather")');wait_for(page,'!changing&&scene==="weather"')
+ assert 'EA observed rain' in page.locator('#detail').inner_text()
+ assert 'Environment Agency rainfall data' in page.locator('#source').inner_text()
+ assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom<=document.querySelector("#source").getBoundingClientRect().top+2')
+ page.screenshot(path=str(out/'weather-observed-rain.png'))
+ page.evaluate("""()=>{data.feeds.weather.status='stale';data.feeds.weather_met={status:'available',source:'MET Norway',rows:[{id:'MET:Cardiff',name:'Cardiff',temp:9,wind:12,time:new Date().toISOString(),lat:51.48,lon:-3.18}]};render()}""")
+ assert 'limited coverage' in page.locator('#title').inner_text()
+ assert 'MET Norway' in page.locator('#source').inner_text()
+ assert 'No substituted UK grid' in page.locator('#detail').inner_text()
+ page.screenshot(path=str(out/'weather-met-fallback.png'))
+ page.evaluate("data.feeds.weather.status='available';delete data.feeds.weather_met;render()")
+
  # Overview coverage phase uses actual API registry and must fit the broadcast.
  page.evaluate('setScene("overview")');wait_for(page,'!changing&&scene==="overview"')
  page.evaluate('started=performance.now()-19000');wait_for(page,'weatherPhase===1 && !!document.querySelector(".coverage-matrix")')
@@ -209,6 +222,12 @@ with sync_playwright() as p:
   if extra=='traffic':
    page.evaluate('started=performance.now()-22000');wait_for(page,'weatherPhase===2');assert 'London' in page.locator('#title').inner_text();assert 'TfL' in page.locator('#source').inner_text();assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2')
   page.screenshot(path=str(out/(extra+'-second.png')))
+ page.evaluate("""()=>{data.feeds.traffic_scotland_works={status:'available',source:'Scottish Road Works Register · OGL v3.0',rows:[{id:'SRWR:test:1',name:'TEST — Scottish works',time:new Date().toISOString(),archiveAt:new Date().toISOString(),lat:56.1,lon:-4.2,impact:'High',status:'Commenced'}]};weatherPhase=3;started=performance.now()-duration*.87;render()}""")
+ assert 'Scottish registered roadworks' in page.locator('#title').inner_text()
+ assert 'not live traffic incidents' in page.locator('#mapnote').inner_text()
+ assert 'Scottish Road Works Register' in page.locator('#source').inner_text()
+ page.screenshot(path=str(out/'traffic-scottish-registered.png'))
+ page.evaluate('delete data.feeds.traffic_scotland_works;render()')
  ops=b.new_page(viewport={'width':1440,'height':1000});ops.goto(origin+'/ops');ops.locator('#token').fill(os.environ['OPS_TOKEN']);ops.locator('#auth button').click();wait_for(ops,'!document.querySelector("#dashboard").hidden');assert ops.locator('#feeds tr').count()>=10;ops.screenshot(path=str(out/'operations.png'));ops.close()
  page.evaluate('setScene("flood")');wait_for(page,'!changing && scene==="flood"');page.evaluate('started=performance.now()-12000');wait_for(page,'weatherPhase===1 && target.z===2');assert page.locator('#mapnote').inner_text().startswith('Existing warning area');page.evaluate('started=performance.now()-25000');wait_for(page,'weatherPhase===2 && target.z<1');assert 'Scottish water levels' in page.locator('#title').inner_text();assert 'SEPA' in page.locator('#source').inner_text();print('existing-event map tour and Scottish gauge phase passed')
  page.evaluate("""()=>{data.feeds.english_levels={status:'available',source:'This uses Environment Agency flood and river level data from the real-time data API (Beta)',rows:[{id:'EA:1',name:'TEST — EA gauge',time:new Date().toISOString(),lat:52.5,lon:-1.5,value:-.4,unit:'mASD'}]};render()}""")

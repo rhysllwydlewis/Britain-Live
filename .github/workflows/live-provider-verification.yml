@@ -6,12 +6,16 @@ on:
       - '.github/workflows/live-provider-verification.yml'
       - 'checks/live_providers.py'
       - 'checks/p0_access_probe.py'
+      - 'checks/p1_access_probe.py'
       - 'server.py'
       - 'energy.py'
       - 'extensions.py'
       - 'coverage_registry.py'
       - 'ni_grid.py'
       - 'seismic.py'
+      - 'rainfall.py'
+      - 'met_forecast.py'
+      - 'scottish_roadworks.py'
       - 'waze_traffic.py'
       - 'operations.py'
   workflow_dispatch:
@@ -40,6 +44,12 @@ jobs:
           set -o pipefail
           mkdir -p evidence
           python checks/p0_access_probe.py | tee evidence/p0-access.json
+      - name: Qualify P1 sources and public warnings
+        if: always()
+        run: |
+          set -o pipefail
+          mkdir -p evidence
+          python checks/p1_access_probe.py | tee evidence/p1-access.json
       - name: Preserve provider evidence even on partial failure
         if: always()
         uses: actions/upload-artifact@v4
