@@ -374,5 +374,18 @@ with sync_playwright() as p:
   else:recovery.screenshot(path=str(out/('degraded-'+k+'.png')))
  print('All ten categories and six energy panels survive complete upstream data failure without false live markers or clipping',flush=True)
  assert not errors2,errors2
+ # Refresh must not return an existing browser source to Overview.
+ continuity=b.new_page(viewport={'width':1920,'height':1080})
+ continuity.goto(origin+'/broadcast',wait_until='load')
+ wait_for(continuity,'active("weather")&&!changing')
+ continuity.evaluate('idx=topics.indexOf("energy");setScene("energy")')
+ wait_for(continuity,'!changing&&scene==="energy"')
+ continuity.evaluate('started=performance.now()-27000;energyPanel=2;saveContinuity()')
+ continuity.reload(wait_until='load')
+ wait_for(continuity,'continuityRestored&&scene==="energy"&&energyPanel===2&&active("powercuts")')
+ assert continuity.evaluate('performance.now()-started>=27000 && performance.now()-started<36000')
+ continuity.screenshot(path=str(out/'refresh-continuity.png'))
+ continuity.close()
+ print('Actual Chromium reload preserves rotation and energy sub-panel',flush=True)
  b.close()
 httpd.shutdown();httpd.server_close()

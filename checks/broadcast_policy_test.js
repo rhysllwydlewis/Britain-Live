@@ -32,3 +32,5 @@ assert.equal(p.incidentHeadline({topic:'flood',name:'River Severn',severity:1}),
 assert.equal(p.incidentHeadline({topic:'sewage',name:'River Taff'}),'Storm overflow reported — River Taff');
 
 assert.equal(p.incidentLabel({topic:'powercuts',customers:6000}),'MAJOR INCIDENT');assert.equal(p.incidentLabel({topic:'quake',magnitude:2,incidentKind:'update'}),'INCIDENT UPDATE');assert.equal(p.incidentLabel({topic:'powercuts',customers:6000,incidentKind:'resolved'}),'INCIDENT RESOLVED');
+
+const pos={scene:'weather',elapsed:12000,duration:30000,phase:1};assert.equal(p.recoverPosition(pos,2000).elapsed,14000);assert.equal(p.recoverPosition(pos,19000).scene,'flood');assert.equal(p.recoverPosition(pos,19000).elapsed,1000);assert.equal(p.recoverPosition(pos,19000+342000).scene,'flood');assert.equal(p.recoverPosition({scene:'bad'},100),null);
