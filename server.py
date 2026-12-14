@@ -359,6 +359,8 @@ from met_forecast import load as load_met_forecast, fresh as met_fresh
 FEEDS['weather_met']=(lambda:load_met_forecast(iso,num),1800,5400,'Forecast data from MET Norway · CC BY 4.0 · four capital-city samples, not observations')
 from scottish_roadworks import load as load_srwr
 FEEDS['traffic_scotland_works']=(lambda:load_srwr(iso,num,txt,point),21600,172800,'Scottish Road Works Register · OGL v3.0 · daily registered phases, not live incidents')
+from nrw import create_feeds as create_nrw_feeds
+FEEDS.update(create_nrw_feeds(iso,num,txt,point,timestamp_current))
 from rainfall import load as load_rainfall
 FEEDS['rainfall_ea']=(lambda:load_rainfall(js,iso,num,txt,point),900,3600,'This uses Environment Agency rainfall data from the real-time data API (Beta) · OGL v3.0 · observed 15-minute totals')
 from seismic import BGS_INDUCED, create_emsc, evidence as seismic_evidence
@@ -586,9 +588,10 @@ def snapshot():
             if status=='available' and k in MODEL_MAX_AGE:
                 d={**d,'rows':[r for r in d['rows'] or [] if timestamp_current(r.get('time'),MODEL_MAX_AGE[k],at)]}
                 if not d['rows']:status='stale'
-            if status=='available' and k in ('coastal','marine','scottish_levels','english_levels','rainfall_ea'):
+            if status=='available' and k in ('coastal','marine','scottish_levels','english_levels','rainfall_ea','observations_nrw'):
                 d={**d,'rows':[r for r in d['rows'] or [] if timestamp_current(r.get('time'),7200,at)]}
                 if not d['rows']:status='stale'
+            if status=='available' and k=='outlook_nrw' and not any(timestamp_current(r.get('time'),172800,at) for r in d['rows'] or []):status='stale'
             if status=='available' and k=='traffic_scotland_works':
                 rr=d['rows'] or []
                 if rr and not all(timestamp_current(r.get('archiveAt'),172800,at) for r in rr):status='stale'
