@@ -26,6 +26,10 @@ class WarningTests(unittest.TestCase):
         self.assertEqual(mw.current(rows,self.at+dt.timedelta(hours=31)),[])
     def test_unrecognised_records_fail(self):
         with self.assertRaises(ValueError):mw.normalize({'features':[self.feature(warninglevel='PURPLE')]},txt,point,self.at)
+        # Mixed expired + uninterpretable must not become an all-clear; mixed valid + uninterpretable must not be partial.
+        expired=self.feature(GlobalID='old',validtodate=ms(self.at-dt.timedelta(minutes=1)))
+        with self.assertRaises(ValueError):mw.normalize({'features':[expired,self.feature(GlobalID='bad',validtodate=None)]},txt,point,self.at)
+        with self.assertRaises(ValueError):mw.normalize({'features':[self.feature(),self.feature(GlobalID='bad',warninglevel='')]},txt,point,self.at)
     def test_londonderry_not_england(self):
         self.assertEqual(mw.nations('Northern Ireland: County Londonderry'),['Northern Ireland'])
         self.assertEqual(mw.nations('London & South East England; Wales'),['England','Wales'])
