@@ -65,6 +65,28 @@ No code changes: the category is geographically complete for all four nations. R
 
 No duplicate air source added. Measured and modelled remain separately labelled; the scene already states "Model estimates, not UK DAQI".
 
+### Category 6 — Storm overflows (PR: Coverage Completion — Storm Overflows) — audit by sewerage company territory
+
+Live sample: #18 head provider probe, run 49293011363, 13:05 UTC (monitors / monitors with a current status / active).
+
+| Ref | Sewerage territory | Required data | Existing provider | Actual coverage at sample | Gap identified | Proposed solution | Status |
+|---|---|---|---|---|---|---|---|
+| CC-S01 | Thames Water (London, Thames Valley) | Near-real-time EDM status | Stream ArcGIS | 573 / 545 / 0 | None | — | COVERED |
+| CC-S02 | Southern Water (Kent, Sussex, Hampshire, IoW) | As above | Stream ArcGIS | 1,006 / 1 / 0 | Feed current (newest 12:22 UTC) but `LastUpdated` is per-monitor last change, so most monitors fall outside the 3-hour current-status rule and are shown as unknown (never as stopped). Two "Start" records date from Oct 2026 and are correctly withheld | Keep conservative rule; not a geographic gap | COVERED (status completeness limited by provider timestamp semantics) |
+| CC-S03 | Wessex Water | As above | Stream | 1,427 / 1,406 / 1 | None (recovered, BL-G11) | — | COVERED |
+| CC-S04 | Northumbrian Water (NE England; Essex & Suffolk is water-supply only) | As above | Stream | 1,578 / 9 / 0 | Same last-change semantics as S02; 102 monitors provider-flagged Offline (-1) | As S02 | COVERED (limited) |
+| CC-S05 | South West Water (incl. Bournemouth Water area is supply-only) | As above | Stream | 1,342 / 1,298 / 17 | None | — | COVERED |
+| CC-S06 | United Utilities (NW England) | As above | Stream | 2,255 / 2,209 / 14 | None | — | COVERED |
+| CC-S07 | Anglian Water | As above | Stream | 1,438 / 1,374 / 2 | None | — | COVERED |
+| CC-S08 | Severn Trent Water (Midlands; feed contains only Company = "Severn Trent Water", 9 monitors west of 3°W/north of 52°N i.e. border) | As above | Stream | 2,417 / 2,409 / 1 | None | — | COVERED |
+| CC-S09 | Yorkshire Water | As above | Stream | 2,178 / 2,135 / 3 | None | — | COVERED |
+| CC-S10 | Dŵr Cymru Welsh Water (most of Wales, Herefordshire/Deeside fringes) | As above | Public map ArcGIS | 2,360 / 96 / 49 | Map publication timestamp, many "Under Investigation"/aged | — | COVERED (indicative map status) |
+| CC-S11 | Hafren Dyfrdwy (mid-Wales: Powys parts, Wrexham, north-east Wales/Dee) | As above | None | Missing | Territory without live data. ArcGIS search (probe batch 3): only "Hafren Dyfrdwy Event Duration Monitoring 2025" (annual return) and APR datasets under SevernTrent2; not in the Severn Trent live feed | Ask Hafren Dyfrdwy / Severn Trent for live EDM (Stream-equivalent) access | BLOCKED BY PROVIDER (no published live feed) |
+| CC-S12 | Scottish Water (all Scotland) | As above | Scottish Water NRT API | 2,091 records but newest `LAST_TRANSMITTED_DATETIME` 09:25 UTC at 13:15 probe → correctly shown Offline (3-hour rule) | Provider freshness outage at sample time, not a coverage gap | Monitor; no substitute (SAS/Rivers Trust maps consume the same data) | COVERED (provider overdue at sample) |
+| CC-S13 | Northern Ireland Water (all NI) | As above | None | Missing | Only "NIW Predicted Overflow Assets Data May24" (DAERA, static inventory) and annual 2025 spill data found | NI Water enquiry for live EDM, denominator, licence | BLOCKED BY PROVIDER (no published live feed) |
+
+Annual EDM returns (Rivers Trust 2023–2025, HD 2025) are historical and are not shown as live activity. No code change: the coverage matrix already shows Wales Partial (Hafren missing) and NI Missing with those notes.
+
 ## Live work register — update 14 December 2026 (V3.5 Northern Ireland parity pass)
 
 This table is the current operational backlog; the historical coverage matrix below is the V3.0 baseline, not a claim that open PRs are deployed. Agents: select one item, note the branch/PR and date here before duplicating work, and update the row with commit, live sample, CI, deployment and remaining limitations. Status sequence: OPEN → IN DEVELOPMENT → PR/TESTING → MERGED → LIVE VERIFIED; BLOCKED is a separate state with explicit next action. Never mark complete on fixture evidence alone. Keep owner signup actions in the companion checklist.
