@@ -309,7 +309,7 @@ def overflow():
 FEEDS={'weather_grid':(weather_grid,3600,10800,'Open-Meteo • 99 regional grid points • model cloud cover, wind and interpolated precipitation, not radar'), 'weather':(weather,900,3600,'Open-Meteo • model estimates at 24 UK locations'), 'flood':(lambda: floods(include_resolutions=True),300,1200,'Environment Agency • published warnings • England; Wales coverage not verified'), 'quake':(quakes,600,3600,'Contains British Geological Survey materials © UKRI '+str(dt.datetime.now().year)+' • OGL'), 'air':(air,3600,10800,'CAMS ENSEMBLE / Open-Meteo • European AQI model estimates'), 'sewage':(overflow,600,3600,'Water companies / Stream (CC BY 4.0) and Scottish Water public NRT API • indicative EDM • reporting regions only')}
 
 from energy import create_feeds, source_fresh, SOURCE_MAX_AGE, OUTAGE_MAX_AGE, OPERATORS
-FEEDS.update(create_feeds(js,iso,num,txt,point))
+FEEDS.update(create_feeds(js,iso,num,txt,point,fetch=fetch))
 from extensions import create_feeds as create_extensions
 from operations import authorized, control, set_control, report as ops_report, started as ops_started, finished as ops_finished, scheduled as ops_scheduled, worker_health
 FEEDS.update(create_extensions(js,fetch,rss,iso,num,txt,point))
@@ -338,7 +338,7 @@ def event_candidates(k,rows):
     if k=='flood':return [r for r in rows if r.get('severity',4)<=2]
     if k=='quake':return [r for r in rows if r.get('magnitude') is not None and r['magnitude']>=1.5]
     if k=='sewage':return [r for r in rows if r.get('status')==1]
-    if k=='powercuts':return [r for r in rows if r.get('customers',0)>=100]
+    if k=='powercuts':return [r for r in rows if r.get('customers',0)>=100 and not r.get('planned')]
     return []
 
 def is_recent_event(k,r):
