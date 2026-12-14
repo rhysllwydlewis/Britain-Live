@@ -6,6 +6,7 @@ UTC=dt.timezone.utc
 EA='https://environment.data.gov.uk/flood-monitoring/'
 TRAFFIC='https://traffic.wales/feeds/incidents-events/rss.xml'
 TRAFFIC_NI='https://rss.trafficwatchni.com/trafficwatchni_incidents_rss.xml'
+TFL='https://api.tfl.gov.uk/Road/all/Disruption'
 MARINE='https://marine-api.open-meteo.com/v1/marine'
 SEA_SITES=(('Western Approaches',49.8,-6.8),('English Channel',50.2,-1.2),('Southern North Sea',52.1,2.1),('Cardigan Bay',52.3,-5.1),('Irish Sea',53.7,-5.1),('North Channel',55.1,-5.7),('Outer Hebrides',57.5,-8.5),('Northern North Sea',57.7,0.6),('Shetland waters',60.4,-1.9),('Celtic Sea',50.7,-8.2))
 
@@ -116,6 +117,24 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
         return list(out.values())
     def traffic():return road_feed(TRAFFIC,'Wales')
     def traffic_ni():return road_feed(TRAFFIC_NI,'Northern Ireland',True)
+    def traffic_london():
+        raw=js(TFL)
+        if not isinstance(raw,list) or len(raw)>10000:raise ValueError('Unexpected TfL disruptions response')
+        now=dt.datetime.now(UTC);out={}
+        for r in raw:
+            if not isinstance(r,dict) or not isinstance(r.get('status'),str):raise ValueError('Unexpected TfL row')
+            if r['status'] not in ('Active','Active Long Term') or r.get('isProvisional'):continue
+            key=r.get('id');name=txt(r.get('location'));stamp=iso(r.get('currentUpdateDateTime'));start=iso(r.get('startDateTime'));end=iso(r.get('endDateTime'))
+            if not isinstance(key,str) or not re.fullmatch(r'TIMS-\d+',key) or not name or not stamp or not start or not end:raise ValueError('Invalid TfL active disruption')
+            parse=lambda v:dt.datetime.fromisoformat(v.replace('Z','+00:00'))
+            if parse(start)>now or parse(end)<=now:continue
+            if parse(stamp)>now+dt.timedelta(minutes=5):raise ValueError('Future TfL update')
+            geo=r.get('geography') or {};xy=geo.get('coordinates') if geo.get('type')=='Point' else None
+            p=point(xy[1],xy[0]) if isinstance(xy,list) and len(xy)==2 else {}
+            if key in out:raise ValueError('Duplicate TfL disruption')
+            detail=' · '.join(filter(None,[txt(r.get('severity')),txt(r.get('category')),txt(r.get('currentUpdate'))]))
+            out[key]={**p,'id':'London:'+key,'name':name[:160],'time':stamp,'detail':detail[:280],'nation':'London','url':'https://api.tfl.gov.uk/Road/All/Disruption/'+key}
+        return list(out.values())
     def sites():
         raw=fetch(REPD)
         try:decoded=raw.decode('utf-8-sig')
@@ -135,6 +154,7 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
         return sorted(out.values(),key=lambda x:-x['value'])[:200]
     return {'energy_sites':(sites,86400,172800,'DESNZ REPD October 2026, published 13 Nov · OGL v3.0 · selected operational projects ≥20 MW · approximate locations, not live output'),
             'marine':(marine,1800,5400,'Open-Meteo Marine API · model wave height and period at offshore samples · not navigational advice'),
+            'traffic_london':(traffic_london,600,1800,'Powered by TfL Open Data · TfL-managed roads in London'),
             'traffic_ni':(traffic_ni,600,1800,'DfI Traffic Information and Control Centre · TrafficWatchNI · trunk roads and motorways'),
             'coastal':(coast,900,3600,'This uses Environment Agency tide gauge data from the real-time data API (Beta) · OGL v3.0 · sampled stations'),
             'traffic':(traffic,600,1800,'Traffic Wales © Crown copyright · motorway and trunk-road notices · Wales only')}
