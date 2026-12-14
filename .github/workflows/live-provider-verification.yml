@@ -10,6 +10,7 @@ on:
       - 'extensions.py'
       - 'coverage_registry.py'
       - 'ni_grid.py'
+      - 'seismic.py'
       - 'waze_traffic.py'
       - 'operations.py'
   workflow_dispatch:
