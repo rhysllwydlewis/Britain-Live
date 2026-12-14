@@ -2,6 +2,13 @@
 
 Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime dependency installation; optional external radar tiles are enabled by default. Bundled dark vector basemap with GSHHG coastline and ONS 2022 administrative boundaries. Python 3.12+ standard library; browser Canvas and CSS. Not an official emergency alert service.
 
+## National coverage and free data access
+
+- [Owner registration checklist — free accounts and access requests](docs/FREE-DATA-ACCESS-CHECKLIST.md)
+- [All ten categories — UK geographical coverage gap analysis and development backlog](docs/COVERAGE-GAP-ANALYSIS.md)
+
+These documents distinguish configured feeds, verified operational failures, missing sources and approval-dependent integrations. No paid subscriptions are authorised.
+
 ## Mandatory visual acceptance standard
 
 **The working broadcast must match or exceed the original design renders before it is considered finished.** The V1.6 launch candidate has passed the full 1080p integration suite and genuine data-provider checks. See the [current release record](docs/RELEASE-V16.md) for exact tested revisions; target OBS/Railway acceptance remains separate. See the current [launch runbook](docs/LAUNCH-RUNBOOK.md). All contributors and coding agents must read [the visual acceptance specification](docs/VISUAL-ACCEPTANCE.md) before making changes. Verify against actual 1080p browser screenshots and continuous animation, not generated mock-ups or backend tests alone.
