@@ -99,7 +99,7 @@ Recovering map downloads and feed connections, persistent connection warning, gz
 
 | Feed | Source | Poll interval | Scope |
 |---|---|---|---|
-| Weather | Open-Meteo forecast API | 15 min | Modelled current conditions sampled at 24 UK locations; not measured rain radar |
+| Weather | Open-Meteo forecast API | 15 min | Modelled current conditions sampled at 30 UK locations (eight in Northern Ireland); not measured rain radar |
 | Observed radar | RainViewer Weather Maps API | 10 min | Recent radar frame animation; disable with ENABLE_RAINVIEWER=0 |
 | Weather map grid | Open-Meteo forecast API | 60 min | 99 additional model sampling points; interpolated precipitation and wind |
 | Floods | Environment Agency flood-monitoring API | 5 min | EA published warnings; England coverage, Wales not verified, Scotland/NI not connected |
