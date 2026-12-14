@@ -54,6 +54,22 @@ class OperationsTests(unittest.TestCase):
   self.assertEqual(fn()[0]['url'],'https://trafficwatchni.com/twni/traffic-news')
   raw=raw.replace(b'http://trafficwatchni.com/',b'http://trafficwatchni.com.evil.example/')
   with self.assertRaises(ValueError):fn()
+
+ def test_water_resources_latest_period_not_older_republication(self):
+  now=dt.datetime.now(server.UTC);end=now-dt.timedelta(days=2);older=end-dt.timedelta(days=7)
+  parent='/government/publications/dry-weather-and-drought-in-england-'+str(now.year)+'-summary-reports'
+  newest=parent+'/new';old=parent+'/old'
+  def title(x):return 'Dry weather and drought in England: '+x.strftime('%d %B %Y')
+  body='<h2 id="summary">Summary</h2><p>Reservoir storage across England to 66.5% of capacity.</p><h2 id="active-temporary-use-bans-tubs">Bans</h2><ul><li>Affinity Water – Central region</li><li>Thames Water – whole company area</li></ul><ul><li>Other NAV</li></ul><h2 id="environment-agency-area-drought-status">Drought</h2><h3 id="environment-agency-areas-in-severe-drought">Severe</h3><ul><li>Part of Kent</li></ul><h3 id="environment-agency-areas-in-drought">Drought</h3><ul><li>West Midlands</li></ul>'
+  def js(url):
+   if url.endswith(newest):return {'public_updated_at':now.isoformat(),'details':{'body':body}}
+   if url.endswith(old):raise AssertionError('Older report chosen')
+   return {'details':{'attachments':[{'title':title(older),'url':old},{'title':title(end),'url':newest}]}}
+  fn=extensions.create_feeds(js,lambda u:b'',server.rss,server.iso,server.num,server.txt,server.point)['water_resources'][0]
+  row=fn()[0];self.assertEqual(row['id'],newest);self.assertEqual(row['reservoir'],66.5);self.assertEqual(len(row['bans']),2);self.assertEqual(row['severe'],['Part of Kent']);self.assertEqual(row['drought'],['West Midlands'])
+  self.assertNotIn('lat',row)
+  body='<h2 id="summary">Summary</h2>'
+  with self.assertRaises(ValueError):fn()
  def test_scottish_overflow(self):
   now=dt.datetime.now(server.UTC);stamp=now.isoformat();old=(now-dt.timedelta(hours=4)).isoformat();start=(now-dt.timedelta(minutes=30)).isoformat()
   row={'ASSET_ID':'a','ASSET_NAME':'Example','RECEIVING_WATER':'River','OVERFLOW_STATUS_ID':'13','OVERFLOW_START_DATETIME':start,'OVERFLOW_END_DATETIME':'','LAST_TRANSMITTED_DATETIME':stamp,'DISCHARGE_OVERFLOW_LOCATION_LATITUDE':'55.6','DISCHARGE_OVERFLOW_LOCATION_LONGITUDE':'-4.5'}
