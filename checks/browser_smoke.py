@@ -228,6 +228,7 @@ with sync_playwright() as p:
  assert recovery.evaluate('suspendedTour.phase===1 && suspendedTour.scene==="weather"')
  assert recovery.evaluate('target.z===2.7')
  assert recovery.locator('#breakingOverlay').is_visible()
+ assert not recovery.locator('.header-topics').is_visible()
  assert recovery.locator('#breakingCategory').inner_text()=='Earthquakes'
  assert recovery.locator('#breakingTitle').inner_text()==ev['name']
  recovery.screenshot(path=str(out/'regional-interruption.png'))
@@ -236,6 +237,7 @@ with sync_playwright() as p:
  resumed=recovery.evaluate('()=>({scene,idx,phase:weatherPhase,target:{...target},name:regionalName})')
  assert resumed==tour,(tour,resumed)
  assert not recovery.locator('#breakingOverlay').is_visible()
+ assert recovery.locator('.header-topics').is_visible()
  recovery.screenshot(path=str(out/'regional-resumed.png'))
  # No repeat interruption from a duplicate snapshot.
  recovery.evaluate('poll()')

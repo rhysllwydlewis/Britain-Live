@@ -189,7 +189,7 @@ header{gap:17px;padding:0 22px;background:linear-gradient(100deg,#0b1826,#142a40
 .clock span{font-size:15px;white-space:nowrap}.clock strong{font-size:30px;line-height:1.1}
 .header-centre{position:relative;min-width:0;align-self:stretch;display:flex;align-items:center}
 .header-topics{display:flex;align-items:center;justify-content:space-between;gap:5px;width:100%;min-width:0}
-.header-topics span{display:flex;align-items:center;justify-content:center;position:relative;flex:1 1 auto;min-width:0;padding:12px 8px 13px;font-size:17px;line-height:1.1;font-weight:600;white-space:nowrap;color:var(--topic-tone,#AEBECC);border:1px solid transparent;border-radius:5px;background:color-mix(in srgb,var(--topic-tone,#AEBECC) 7%,transparent);transition:background .24s,border-color .24s,color .24s}
+.header-topics span{display:flex;align-items:center;justify-content:center;position:relative;flex:1 1 auto;min-width:0;padding:12px 8px 13px;font-size:17px;line-height:1.1;font-weight:600;white-space:nowrap;color:var(--topic-tone,#AEBECC);border:1px solid transparent;border-radius:5px;background:color-mix(in srgb,var(--topic-tone,#AEBECC) 7%,transparent);transition:none}
 .header-topics span::before{content:'';position:absolute;bottom:5px;left:9px;right:9px;height:2px;background:var(--topic-tone,#AEBECC);opacity:.42;border-radius:2px}
 .header-topics span.current{color:#0d1c2a;background:var(--topic-tone);border-color:var(--topic-tone);font-weight:700}
 .header-topics span.current::before{background:#1a3447;opacity:.55}
@@ -201,7 +201,8 @@ header{gap:17px;padding:0 22px;background:linear-gradient(100deg,#0b1826,#142a40
 .breaking-copy{min-width:0;display:flex;flex-direction:column;gap:3px}
 .breaking-copy b,.breaking-copy small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .breaking-copy b{font-size:21px;line-height:1.15}.breaking-copy small{font-size:13px;color:#514c3e}
-@keyframes breaking-in{from{opacity:.2;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+#screen[data-breaking=true] .header-topics{visibility:hidden}
+@keyframes breaking-in{from{transform:translateY(-4px)}to{transform:translateY(0)}}
 .right:not([data-view=overview]) .scene{border-top-color:var(--scene-tone)}
 .mapheading,.map[data-major=true] .mapheading{border-left-color:var(--scene-tone);background:#071a2be8}
 .mapheading span,.right .eyebrow,.map-legend .legend-head{color:var(--scene-tone)}
