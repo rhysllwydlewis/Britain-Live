@@ -32,3 +32,8 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(rows['warnings']['Northern Ireland']['state'],'unavailable')
         rows={r['id']:r['cells'] for r in build({})['subjects']}
         self.assertEqual(rows['warnings']['Wales']['state'],'not_configured')
+
+    def test_ni_flood_warning_not_applicable(self):
+        rows={r['id']:r['cells'] for r in build({'flood':{'status':'available','rows':[]}})['subjects']}
+        self.assertEqual(rows['flood']['Northern Ireland']['state'],'not_applicable')
+        self.assertEqual(rows['gauges']['Northern Ireland']['state'],'not_configured')
