@@ -113,6 +113,13 @@ with sync_playwright() as p:
  for k in ['overview','weather','flood','quake','air','sewage']:
   if k!='overview':page.evaluate(f'setScene("{k}")');page.wait_for_timeout(1600)
   fits=page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');print(page.evaluate("[...document.querySelectorAll('#detail,#source,.scene,.overview-grid,.overview-card,.citystrip')].map(e=>[e.className,e.id,e.getBoundingClientRect().top,e.getBoundingClientRect().bottom])"));print(k,page.locator('#title').inner_text(),fits);assert fits,k;print('rail sizes',page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>[e.querySelector('h2').textContent,e.scrollHeight,e.clientHeight,e.getBoundingClientRect().bottom])"));assert page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].every(e=>e.scrollHeight<=e.clientHeight+2 && e.getBoundingClientRect().bottom<=document.querySelector('main').getBoundingClientRect().bottom)"), 'left rail clipping';page.screenshot(path=str(out/(k+'.png')))
+ # Overview coverage phase uses actual API registry and must fit the broadcast.
+ page.evaluate('setScene("overview")');wait_for(page,'!changing&&scene==="overview"')
+ page.evaluate('started=performance.now()-19000');wait_for(page,'weatherPhase===1 && !!document.querySelector(".coverage-matrix")')
+ assert page.locator('.coverage-matrix tbody tr').count()==12
+ assert page.locator('.coverage-matrix tbody tr').first.locator('td').count()==4
+ assert page.evaluate('document.querySelector(".coverage-panel").scrollHeight<=document.querySelector(".coverage-panel").clientHeight+2')
+ page.screenshot(path=str(out/'overview-coverage.png'))
  # Real animation clock drives the underline; only one normal tab has a fill.
  page.evaluate('setScene("weather")');wait_for(page,'!changing&&scene==="weather"')
  page.evaluate('started=performance.now()-duration*.25;updateCategoryProgress()')
