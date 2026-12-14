@@ -186,15 +186,15 @@ with sync_playwright() as p:
  assert page.locator('.energy-coverage-note').is_visible()
  page.screenshot(path=str(out/'energy-outages-crowded.png'))
  # Exercise the actual evidence display, not just the previous single-source fixture.
- page.evaluate("""() => {
+ detail_text=page.evaluate("""() => {
   const f=data.feeds.powercuts;
   f.coverage['National Grid Electricity Distribution']={status:'available',customers:1500,incidents:1,reconciliation:{availableSources:2,matched:1,singleSource:0,conflicting:0,withheld:1,planned:1}};
   f.rows[0].company='National Grid Electricity Distribution';f.rows[0].planned=true;
   render();
+  // Read the synchronous render result here: a background poll can replace the injected fixture afterwards.
+  return document.querySelector('#detail').innerText;
  }""")
- assert '2 feeds' in page.locator('#detail').inner_text()
- assert '1 withheld' in page.locator('#detail').inner_text()
- assert '(planned)' in page.locator('#detail').inner_text()
+ assert '2 feeds' in detail_text and '1 withheld' in detail_text and '(planned)' in detail_text, detail_text[:400]
  assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2')
  assert 'partial data' in page.locator('#feedstatus').inner_text()
  page.screenshot(path=str(out/'energy-reconciliation.png'))
