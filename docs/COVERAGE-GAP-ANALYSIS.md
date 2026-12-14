@@ -1,0 +1,124 @@
+# Britain Live — national coverage gap analysis
+**14 December 2026 | Baseline main c6f3a1674241f28283783fc03cf64e5bf5eee8aa (V3.0)**
+Companion: [free registration and access checklist](FREE-DATA-ACCESS-CHECKLIST.md).
+
+## Evidence and interpretation
+Inspected server.py (model samples, weather/radar, floods, BGS, overflow provider registry and expiry), energy.py (operators, outages, Elexon and carbon feeds), extensions.py (SEPA, coast, marine, roads and REPD), README and prior acceptance records. Railway deployment b4fd2f8c-e157-416c-9e8f-6cf087235119 reported SUCCESS on this exact main revision at 09:50 UTC. Runtime logs show repeated NI traffic failures (09:50 through 10:16 UTC: seven records, seven non-approved links, no missing identities). Public /health response could not be retrieved independently in this session; current feed-by-feed availability and exact station coverage therefore remain unverified. Successful deployment is not a successful upstream poll. Older Wessex staleness and rate limiting are historical observations, not asserted current failures. PR #12 Waze is separate and not counted live.
+
+Codes: C = configured source with relevant geographic scope, not necessarily presently available; P = partial/sampled/modelled or restricted scope; G = no configured feed for that subject; F = configured but evidenced failure in current runtime logs. Do not interpret C as continuous or comprehensive. NI = Northern Ireland. P0 critical coverage, P1 high-value expansion, P2 resilience/detail.
+
+## Geographic coverage matrix
+
+| Existing category / actual subject | England | Wales | Scotland | NI |
+|---|---|---|---|---|
+| Overview | P | P | P | P |
+| Weather model | P | P | P | P |
+| Official severe weather warnings / station observations | G | G | G | G |
+| Flood warnings | C (EA) | G (dedicated NRW) | G (SEPA) | G (different warning system) |
+| River observations | G (separate gauge layer) | G | P (SEPA) | G |
+| Earthquakes | C (BGS) | C | C | C |
+| Air quality model | P | P | P | P |
+| Observed air quality / UK DAQI | G | G | G | G |
+| Storm overflows | P (9 companies) | P (Dŵr Cymru) | P (Scottish Water) | G |
+| Grid demand/generation/frequency/carbon | C (GB) | C (GB) | C (GB) | G |
+| Distribution outages | P | P (NGED; missing SPEN) | P (SSEN; missing SPEN) | G |
+| Daily outlook model | P | P | P | P |
+| Official outlook warnings | G | G | G | G |
+| Coastal tide gauges | P | P | P (verify actual gauge inventory) | P (verify actual gauge inventory) |
+| Marine waves model / measured buoys | P / G | P / G | P / G | P / G |
+| Road notices | P (London only) | P (trunk roads) | G | F (trunk roads) |
+| Rail disruption | G | G | G | G |
+
+Coverage is based on source jurisdiction, not rectangular map bounds. England's regions, Scottish islands, Welsh borders, NI counties and coastal areas must be tested at provider/service-area level, not inferred from a marker. No promise of coverage of Crown Dependencies, which are not part of the UK.
+
+## 1. Overview — P0
+The overview aggregates other feeds and inherits all gaps. It is not a separate provider. Add a compact nation-by-topic coverage state (reporting, partial, unavailable, not configured, no current incidents, not applicable), independent of incident count. Distinguish no observations from zero events. A national headline should identify the actual denominator and source age; avoid totalising model/station samples or overlapping provider counts. Add operator-only per-source/area inventory and discrepancy queue; public graphics remain legible. Acceptance: four nations visible in the coverage view, explicit excluded scope, failed-source fixtures, no all-clear on missing data.
+
+## 2. Weather — P0
+Existing Open-Meteo 24 named UK sites and 99-point rectangular regional grid, model cloud/wind/precipitation and optional RainViewer historical radar. Not observed local weather; model resolution cannot guarantee coverage of individual valleys, mountain peaks, islands or urban microclimates. Site list includes major capitals and some island locations but sparse central Wales, border regions, rural NI, Highlands/islands, Pennines, east coast and Cornwall. No official severe-weather warning feed or current measured weather stations. 
+- Met Office NSWWS free API: national coverage for wind, rain, snow, ice, lightning, fog, extreme heat, thunderstorms. Add actual validity windows and warning area geometry; distinguish warning from observation.
+- Met Office free observations: sample stations across nations/regions including Orkney/Shetland, Western Isles, central Wales, NI west, southwest and east England. Get actual station catalogue; enforce quota rather than query every station every minute.
+- Met Office map images/free tier: test supported radar product, spatial reference, licensing and timestamps; RainViewer fallback only with compliant reuse. Model-only fallback clearly labelled.
+- Open-Meteo source independence: forecasts/air/marine may fail together. Use independent observed source and official warnings; no fake radar or interpolation presented as observations.
+Sources: https://datahub.metoffice.gov.uk/pricing/warnings ; https://datahub.metoffice.gov.uk/pricing/observations ; https://datahub.metoffice.gov.uk/pricing/map-images ; https://datahub.metoffice.gov.uk/support/faqs .
+
+## 3. Flooding — P0
+EA warnings cover England. No dedicated NRW warning source, despite possible border records. SEPA current stage observations configured; not official Scottish flood warnings. EA river-level/rainfall layer not yet separately displayed despite available OGL API. NI hydrometric network not connected. Public flood warning arrangements differ in NI: no equivalent confirmed feed; show Met Office warnings as weather warnings, not DfI flood warnings.
+- NRW free account: live warnings/alerts, river/rain/sea data, 5-day flood outlook; North/Mid/South/West Wales including cross-border catchments. Request stable IDs and official polygons.
+- SEPA third-party alerts/ward areas: permission and schema first. Existing gauges keyless OGL. Islands and remote catchments monitored only where stations exist.
+- EA keyless river gauges: add measured level, local datum, threshold if supplied; rainfall gauge layer; no invented stage-to-flood conversion. Validate actual current station inventory (England and cross-border as applicable).
+- NI DfI Rivers approx 130 level locations; request official current readings/metadata. NI flood hazard maps static context only. No direct flood warning replacement.
+- Cross-border dedup by issuer and stable warning ID, then corroboration only with overlapping affected geometry/time and compatible warning type. Hydrometric measurements corroborate conditions, not count as a second warning.
+Sources: https://api-portal.naturalresources.wales/apis ; https://environment.data.gov.uk/flood-monitoring/doc/reference ; https://timeseries.sepa.org.uk/ ; https://www.sepa.org.uk/flooding/prepare-for-flooding/about-flood-alerts-and-warnings/ ; https://www.infrastructure-ni.gov.uk/articles/introduction-rivers-and-lough-levels ; https://weather.metoffice.gov.uk/guides/flood-warnings .
+
+## 4. Earthquakes — P2
+BGS national recent seismicity feed configured. UK and surrounding waters are within remit; no known missing UK national jurisdiction. Small events below detection/reporting thresholds cannot be inferred absent, especially offshore/sparse networks. BGS separately publishes induced events; verify if current feed includes them before adding distinct labelled induced-feed layer. Optional independent EMSC/USGS catalogues for larger events, test exact UK detection thresholds and licence; USGS not reliable substitute for small UK events. Merge by origin time, geographic distance and magnitude tolerance, not proximity alone. Never infer induced cause without BGS classification. No need for account for existing public BGS feed.
+Source: https://www.quakes.bgs.ac.uk/feeds/feeds.html ; https://www.quakes.bgs.ac.uk/earthquakes/recent_uk_events.html .
+
+## 5. Air quality — P1
+Only modelled CAMS/Open-Meteo European AQI at 24 locations, not measurements or UK DAQI. Coverage gaps include neighbourhood roadside pollution and rural stations, industrial areas of South Wales/Teesside/Humber, Belfast/Derry, Central Belt and islands; exact missing stations not enumerated until catalogue join.
+- Official UK-AIR Sensor Observation Service (Defra plus devolved administrations): machine-readable measured PM2.5, PM10, ozone, NO2 and other pollutants. AURN page lists 225 current sites at audit date, but not all instruments measure every pollutant and not all stations update together. Fetch station metadata then current hourly data; verify endpoint and OGL terms. No registration documented for initial SOS candidate.
+- Add UK DAQI using correct pollutant-specific averaging windows and units only when enough valid data; keep European model AQI separately labelled. Unvalidated measurements clearly identified. Add local authority monitoring via official networks where compatible.
+- OpenAQ free API optional independent delivery path, not independent evidence if both use same station.
+Sources: https://uk-air.defra.gov.uk/data/about_sos ; https://uk-air.defra.gov.uk/networks/network-info?view=aurn ; https://www.api.gov.uk/defra/uk-air-sensor-observation-service/ ; https://uk-air.defra.gov.uk/networks/network-info?view=nondefraaqmon ; https://docs.openaq.org/ .
+
+## 6. Storm overflows — P0
+Current code configures 11 providers: nine English sewerage groups (Thames, Southern, Wessex, Northumbrian, South West, United Utilities, Anglian, Severn Trent, Yorkshire), Welsh Water and Scottish Water. These are company service areas, not nation boundaries; e.g. Welsh Water has English border locations and English company groups may serve Wales. Coverage is not all assets.
+- Wessex (Somerset, Dorset, Bristol/west Wiltshire etc.): prior documented stale upstream, not confirmed current. Compare official Stream metadata and live payload; obtain fresh alternate direct feed if available, preserve expiry. Do not switch to annual EDM data.
+- Hafren Dyfrdwy (mid/northeast Wales/border area): no live feed verified; request service area and near-real-time data.
+- NI Water (all NI): not configured. Published 2025 spill data and monitor map are historic/inventory; request live EDM, timestamps, operational denominator and permission.
+- Check regional branding/merged operations (e.g. South West Water/Bournemouth/Pennon and Northumbrian/Essex & Suffolk): water supply companies are not automatically sewerage providers. Verify company asset IDs, territorial boundaries, monitoring completeness, not simply count brand names.
+- Scottish Water: only reporting monitored assets, check expected vs available and unknown timestamps. Dŵr Cymru: direct feed configured; validate current status/coverage against agreed rights. For every company preserve no-monitor/unknown/active/inactive distinction; source timestamp, telemetry age, full catalogue denominator where known. Never infer sewage volume, contamination, bathing safety or all-clear.
+- Secondary SAS live map may provide discovery/context, but not independent evidence if it consumes same operator feed. Do not extract without permission.
+Sources: https://datahq.sas.org.uk/sewage-data-hq/ ; https://www.niwater.com/about-your-water/storm-overflows/ ; https://www.niwater.com/about-your-water/storm-overflows/storm-event-duration-monitors ; https://www.scottishwater.co.uk/Help-and-Resources/Open-Data/Overflow-Map-Data ; https://corporate.dwrcymru.com/en/community/environment/storm-overflow-map .
+
+## 7. Energy & power — P0
+Six energy panels; Elexon/Carbon Intensity/NESO-related GB system sources do not cover NI grid. Four of seven operator groups configured, not necessarily reporting. Missing groups:
+| Network | Area | Action |
+|---|---|---|
+| SP Energy Networks | Central/south Scotland, north Wales, Merseyside/Cheshire | Free portal, SPEN_026 live outages |
+| SP Electricity North West | Greater Manchester, Lancashire, Cumbria and other NW areas | Free portal, NEO primary/live incidents secondary |
+| NIE Networks | Northern Ireland | Register, check live faults dataset freshness and permissions |
+| UKPN | London, southeast/east England | Existing; confirm current coverage and timestamps |
+| Northern Powergrid | Northeast, Yorkshire and north Lincolnshire | Existing; confirm current coverage |
+| NGED | Midlands, southwest England and south Wales | Existing multi-source CSV/API reconciliation; validate partial/withheld and region counts |
+| SSEN Distribution | Northern Scotland incl. islands, central southern England | Existing PowerTrack API; reported vs confirmed counts; unknown status withheld; verify licence |
+
+NI grid generation/demand/carbon/frequency: SONI/EirGrid all-island Smart Grid Dashboard offers NI view; request supported NI-only machine-readable endpoints, sample, licence and scope. All-island values not NI-only values, and GB totals must not be called UK totals. No need to add static installed capacity into current live generation. REPD selected operational >=20MW is dated inventory (October 2026); refresh quarterly, separate from actual output. Optional ENTSO-E transparency platform as secondary source only after relevant GB/NI coverage and terms verified.
+Independent provider outage reports can be cross-checked, but NEO and operator's own outage listing may describe same fault. Match canonical identifiers, timestamps and source scope; report confirmed vs reported counts separately. Do not suppress unknown regions by returning zero.
+Sources: https://spenergynetworks.opendatasoft.com/p/faq/ ; https://www.spenergynetworks.co.uk/pages/data_information_sharing.aspx ; https://electricitynorthwest.opendatasoft.com/pages/registration_log_in/ ; https://electricitynorthwest.opendatasoft.com/explore/dataset/sp-enw-live-neop/ ; https://nienetworks.opendatasoft.com/explore/dataset/nie-networks-network-faults/ ; https://www.soni.ltd.uk/grid/real-time-system-information .
+
+## 8. Outlook — P1
+Shares 24-site model feed with Weather, so same geography and provider failures. No independent warning/forecast; add Met Office NSWWS future warning windows and selective free spot forecasts for underserved areas. NRW 5-day flood risk and SEPA/EA regional outlook when licensed, clearly differentiated from active warnings. Do not add category; show outlook within existing scene. Validate tonight/tomorrow timezone, issue time and expiry.
+Source: https://datahub.metoffice.gov.uk/pricing/site-specific ; https://api-portal.naturalresources.wales/product .
+
+## 9. Coastal & marine — P1
+EA tide-gauge data and ten Open-Meteo model offshore samples. Tide network is UK partnership, but API browse page explicitly mentions England/Wales/NI; actual Scottish station availability and freshness must be enumerated rather than assumed. Existing fixture includes Scottish ports but fixture does not prove real coverage. No real wave buoy observations, tidal predictions or storm-surge measurements.
+- EA station/measure inventory by nation, coverage and last-observation timestamp; identify Scottish islands, west Wales, NI north coast, Irish Sea, southwest approaches and east-coast coverage gaps from actual inventory.
+- BODC NTSLF raw data (registration): fallback where near-real-time measured data supported; archive not live. Correct datum comparison.
+- Cefas WaveNet buoy network: measured significant wave height/period/direction when available with station-specific licences. Validate automated API/export, actual sample latency and coverage, not website charts.
+- NRW sea levels; SEPA coastal hydrometry as compatible observations, keep local datum separate. Official weather warnings overlay via Met Office if permitted.
+Sources: https://environment.data.gov.uk/flood-monitoring/doc/tidegauge ; https://environment.data.gov.uk/flood-monitoring/tidegauge/index.html ; https://ntslf.org/tides/uk-network/data-availability ; https://www.bodc.ac.uk/data/hosted_data_systems/sea_level/uk_tide_gauge_network/raw/ ; https://www.cefas.co.uk/data-and-publications/wavenet/ ; https://www.cefas.co.uk/data-and-publications/wavenet/data-policy/ .
+
+## 10. Transport — P0
+Current configured: Wales strategic roads, NI motorway/trunk road RSS (actual failing link validation), London TfL road disruptions. No England-wide official source, Scottish road incidents, local-road nationwide feed, rail or measured congestion network. Waze branch pending permission.
+- England: National Highways NTIS free DATEX II + Digital Lab closures. England outside London is entirely missing dedicated incident coverage. Covers strategic roads, not all county/local streets. Street Manager free push feed plus D-TRO restrictions for local works/orders; never treat future works as live collision. DfT Find Transport Data for local authorities/combined authorities with gaps (Manchester, West Midlands, Liverpool, West Yorkshire, northeast, Bristol, rural authorities); individual data products must be verified.
+- Scotland: approved Traffic Scotland DATEX II; Scottish Road Works Register keyless Disruptions Export for daily registered works, inspect ZIP schema/OGL before implementation. Not live collisions. Islands/local streets coverage still incomplete.
+- Wales: existing RSS; request richer DATEX II if available; local council roads beyond trunk network remain gap, especially valleys/rural roads.
+- NI: repair TrafficWatchNI using real raw RSS and verified item hosts/paths; all seven entries rejected on deployed V3.0. Do not indiscriminately relax link allowlist. Request approved alternative when feed terms require clickable links not possible on video.
+- Waze: partner approval and polygons; reports are crowdsourced, unconfirmed and may duplicate official reports; match by road, direction, location and time; never equate absence of Waze alerts to clear roads.
+- Rail: free National Rail Disruptions/Knowledgebase via Rail Data Marketplace for GB, NI Translink separate enquiry. Keep under existing Transport scene. Optional bus, ferry and aviation disruption later (not current road scope); search official data/rights before adding. No individual train/aircraft tracking required.
+Sources: https://trafficengland.info/ ; https://nationalhighways.co.uk/our-contribution/innovation-and-technology/digital-lab/data-lab/ ; https://www.traffic.gov.scot/traffic-scotland-developer-hub ; https://roadworks.scot/publications/scottish-road-works-register-open-data ; https://www.gov.uk/guidance/find-and-use-roadworks-data ; https://d-tro.dft.gov.uk/ ; https://www.waze.com/wazeforcities/ ; https://www.nationalrail.co.uk/developers/online-journey-planner-data-feeds/ .
+
+## Prioritised development backlog
+1. P0: live NI RSS fix and exact-commit provider probe; separate configured vs live source coverage.
+2. P0: NRW and SEPA warning feeds, Met Office NSWWS; avoid warning duplication; EA gauge observations (keyless).
+3. P0: SPEN/ENW/NIE power outages and NI grid investigation; reuse reconciliation engine.
+4. P0: National Highways/Traffic Scotland; Waze if approval; Scottish roadworks keyless export.
+5. P0: resolve Wessex freshness and request Hafren/NI Water; company denominator and unknown monitor accounting.
+6. P1: measured UK-AIR; Met Office observed weather; expand representative sampling; buoy/tide coverage inventory; NI hydrometry.
+7. P1: local roadworks, rail, NI public transport and free independent outlook.
+8. P2: BGS induced events, optional independent seismic catalogue; source-health automation and long-run display acceptance.
+
+## Acceptance and closure criteria
+Build a source registry with jurisdiction/coverage polygon or station catalogue, data type, access, licence, approved broadcast usage, quota, last successful source update, last poll, expected denominator, available count and explicit limitations. Keep keys server-side. For each new provider: capture real payload, verify schema, use provider timestamps, bound polling and retry, validate geographical coverage (including boundaries/islands), identify common upstream origin, reconcile duplicate reports, record actual coverage and failures. Test malformed/stale/empty/recovered data and map coordinates; test one source down while other sources continue; verify 1080p rotation, source attribution and no unsupported incident or totals. Commit acceptance evidence with exact revision. No extra categories or paid resources. No claim of exhaustive national coverage until actual inventory comparison is complete.
