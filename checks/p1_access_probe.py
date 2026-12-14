@@ -64,11 +64,23 @@ def rain_metadata():
     from collections import Counter
     measures=[m for s in inv for m in (s.get('measures') if isinstance(s.get('measures'),list) else [s.get('measures')]) if isinstance(m,dict)]
     return {'stations':len(inv),'measureKinds':[{'kind':str(k),'count':v} for k,v in Counter((m.get('parameter'),m.get('period'),m.get('unitName'),m.get('valueType')) for m in measures).most_common(15)],'measureSample':measures[:2],'readingCount':len(latest),'readingSample':latest[:2]}
+def air_rss():
+    result={}
+    for name,path in [('station','current_site_levels.xml'),('zone','current_region_levels.xml')]:
+        try:
+            raw=server.fetch('https://uk-air.defra.gov.uk/rss/'+path)
+            root=ET.fromstring(raw);entries=server.rss(raw)
+            result[name]={'items':len(entries),'root':root.tag,'sample':entries[:2],'channelFields':{x.tag.split('}')[-1]:x.text for x in root.findall('./channel/*') if x.tag.split('}')[-1] in ('lastBuildDate','pubDate','copyright')}}
+        except Exception as e:result[name]={'error':str(e)[:150]}
+    return result
+def wavenet():
+    d=server.js('https://data-api.cefas.co.uk/api/holdings/21682/recordsets')
+    return {'recordsets':d}
 def run(item):
     k,fn=item
     try:return k,fn()
     except Exception as e:return k,{'error':str(e)[:250]}
 if __name__=='__main__':
     with ThreadPoolExecutor(max_workers=4) as p:
-        results=dict(p.map(run,[('warnings',warnings),('scottishRoadworks',scotland),('airSOS',air),('coastalInventory',tides),('metNorway',met),('rainMetadata',rain_metadata)]))
+        results=dict(p.map(run,[('warnings',warnings),('scottishRoadworks',scotland),('airSOS',air),('coastalInventory',tides),('metNorway',met),('rainMetadata',rain_metadata),('airRSS',air_rss),('cefasWaveNet',wavenet)]))
     print(json.dumps({'checkedAt':server.now(),**results},indent=2,ensure_ascii=False),flush=True)
