@@ -42,6 +42,17 @@ Evidence: probe run 49287900821 (12:37 UTC) and the batch-2 run on `probe/covera
 
 Evidence: probe batches 1–2 (NRW warnings page URL 404, SEPA updates redirect to HTML page, Hydromet 302, EA Powys 0 items). The Flooding scene note now names the missing Welsh and Scottish services and states that NI has no public flood-warning service, so "England only" totals are never read as UK totals. No adapter is written for NRW/SEPA/DfI until real keyed schema is available.
 
+### Category 4 — Earthquakes (PR: Coverage Completion — Earthquakes) — review closed, no code
+
+| Ref | Geographical area | Required data | Existing provider | Actual coverage | Gap identified | Proposed solution | Status |
+|---|---|---|---|---|---|---|---|
+| CC-Q01 | England, Wales, Scotland, Northern Ireland and surrounding UK waters (North Sea, Irish Sea, Channel, Atlantic margin) | Recent felt/instrumental earthquakes | BGS recent-events GeoRSS (UK national seismic monitoring authority) | Reporting — live probe on #18 head (run 49293011363, 13:06 UTC): 48 events, 48 mapped | None. BGS remit is the whole UK incl. NI and offshore; detection threshold lower onshore than far offshore (documented caveat, not a gap) | — | COVERED |
+| CC-Q02 | UK | Induced seismicity classification | BGS induced GeoRSS (#15) | Reporting (0 entries at sample — valid empty) | None | — | COVERED |
+| CC-Q03 | UK and adjacent waters | Independent cross-check | EMSC FDSN (#15), 3 mapped at sample | Reporting, used only as matching evidence, never additive | None | — | COVERED |
+| CC-Q04 | — | Further catalogues (USGS etc.) | — | — | Would duplicate BGS coverage | — | DEFERRED — POST-LAUNCH ENHANCEMENT (not to be added) |
+
+No code changes: the category is geographically complete for all four nations. Remaining caveat (small offshore events below detection) is a physical monitoring limit, already stated on screen ("detection limits apply").
+
 ## Live work register — update 14 December 2026 (V3.5 Northern Ireland parity pass)
 
 This table is the current operational backlog; the historical coverage matrix below is the V3.0 baseline, not a claim that open PRs are deployed. Agents: select one item, note the branch/PR and date here before duplicating work, and update the row with commit, live sample, CI, deployment and remaining limitations. Status sequence: OPEN → IN DEVELOPMENT → PR/TESTING → MERGED → LIVE VERIFIED; BLOCKED is a separate state with explicit next action. Never mark complete on fixture evidence alone. Keep owner signup actions in the companion checklist.
