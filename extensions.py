@@ -6,6 +6,33 @@ UTC=dt.timezone.utc
 EA='https://environment.data.gov.uk/flood-monitoring/'
 TRAFFIC='https://traffic.wales/feeds/incidents-events/rss.xml'
 TRAFFIC_NI='https://rss.trafficwatchni.com/trafficwatchni_incidents_rss.xml'
+TRAFFIC_NI_WORKS='https://rss.trafficwatchni.com/trafficwatchni_roadworks_rss.xml'
+TWNI_HOSTS=('trafficwatchni.com','www.trafficwatchni.com')
+# TrafficWatchNI RSS terms: free commercial use if "DfI Traffic Information and Control
+# Centre" is credited and all URLs in the feed are preserved and remain functional. The
+# incident/roadworks feeds carry no per-item link (opaque guid only); the one URL they
+# supply is the channel link, which is preserved (https, same host and path) as the item URL.
+NI_INCIDENT_MAX_AGE=48*3600
+# Resolution is only taken from explicit completion wording; any sign of an ongoing or
+# partial restriction keeps the notice current.
+NI_RESOLVED=re.compile(r"(?i)(?:\b(?:has|have)\s+now\s+(?:been\s+)?(?:cleared|re-?opened)\b|\b(?:has|have)\s+been\s+re-?opened\b|\b(?:is|are)\s+now\s+(?:re-?)?open\b|\bre-?opened\b(?=[^a-z]*(?:,|$)))")
+NI_ONGOING=re.compile(r"(?i)\b(?:remains?|still|currently)\s+closed\b|\blanes?\s+remain\b|\bto\s+re-?open\b|\bpartial(?:ly)?\b|\bbut\b[^.]*\bclosed\b|\bbeing\s+cleared\b|\bclosed\s+while\b")
+NI_WORKS_WINDOW=re.compile(r'(?i)from\s+(\d{1,2}:\d{2})\s+on\s+\w+\s+(\d{1,2})(?:st|nd|rd|th)?\s+(\w{3})\w*\s+(\d{4})\s+to\s+(\d{1,2}:\d{2})\s+on\s+\w+\s+(\d{1,2})(?:st|nd|rd|th)?\s+(\w{3})\w*\s+(\d{4})')
+def channel_link(raw):
+    try:
+        ch=next((c for c in ET.fromstring(raw) if c.tag.split('}')[-1].lower()=='channel'),None)
+        link=next((''.join(c.itertext()).strip() for c in ch if c.tag.split('}')[-1].lower()=='link'),'') if ch is not None else ''
+        parts=urlsplit(link)
+    except (ET.ParseError,ValueError,StopIteration):return None
+    host=(parts.hostname or '').lower()
+    if parts.scheme in ('http','https') and host in TWNI_HOSTS and parts.netloc.lower()==host:return parts._replace(scheme='https').geturl()
+    return None
+def ni_local(day,month,year,clock):
+    from zoneinfo import ZoneInfo
+    try:d=dt.datetime.strptime(f'{day} {month[:3].title()} {year} {clock}','%d %b %Y %H:%M')
+    except ValueError:return None
+    z=ZoneInfo('Europe/London');a,b=d.replace(tzinfo=z,fold=0),d.replace(tzinfo=z,fold=1)
+    return a.astimezone(UTC) if a.utcoffset()==b.utcoffset() else None
 SEPA='https://timeseries.sepa.org.uk/KiWIS/KiWIS'
 TFL='https://api.tfl.gov.uk/Road/all/Disruption?stripContent=true'
 MARINE='https://marine-api.open-meteo.com/v1/marine'
@@ -94,7 +121,7 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
         if not out:raise ValueError('No fresh marine model samples')
         return out
     def road_feed(url,nation,strict_links=False):
-        raw=fetch(url);root=ET.fromstring(raw)
+        raw=fetch(url);root=ET.fromstring(raw);feed_link=channel_link(raw) if strict_links else None;now=dt.datetime.now(UTC);aged=0;resolved=0
         if root.tag.split('}')[-1].lower()=='rss' and not any(c.tag.split('}')[-1].lower()=='channel' for c in root):raise ValueError('Missing RSS channel')
         entries=rss(raw);out={};missing_identity=0;rejected_links=0;rejected_link_shapes={}
         for r in entries:
@@ -114,6 +141,8 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
                     parsed=urlsplit(candidate)
                     if parsed.scheme in ('http','https') and parsed.netloc.lower() in ('trafficwatchni.com','www.trafficwatchni.com') and parsed.path.startswith('/twni/'):link=candidate
                 except ValueError:pass
+            url_scope='item'
+            if strict_links and not link and r.get('_guid_permalink') is False and feed_link:link=feed_link;url_scope='feed'
             try:parts_url=urlsplit(link)
             except ValueError:parts_url=urlsplit('');link=''
             host=(parts_url.hostname or '').lower()
@@ -128,9 +157,29 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
                 kind=(('missing-permalink-guid' if r.get('_guid_permalink') is True else 'missing-opaque-guid') if not link else 'relative' if not parts_url.scheme and not parts_url.netloc else 'credentials-or-port' if parts_url.netloc.lower()!=host else 'official-host' if host in ('trafficwatchni.com','www.trafficwatchni.com') else 'feed-host' if host=='rss.trafficwatchni.com' else 'other-host')
                 rejected_link_shapes[kind]=rejected_link_shapes.get(kind,0)+1
                 continue
-            out[str(key)]={**p,'id':nation+':'+str(key),'name':title[:160],'time':stamp,'detail':txt(r.get('description'))[:280],'nation':nation,'url':link if safe else None}
-        if entries and not out:raise ValueError(f'Unrecognised traffic feed: {len(entries)} entries, {missing_identity} missing title/identity, {rejected_links} non-approved links; shapes={rejected_link_shapes}')
+            detail=txt(r.get('description'))
+            if strict_links:
+                # NI feed retains old and cleared notices; only current, unresolved reports are shown.
+                if not stamp or not -300<=(now-dt.datetime.fromisoformat(stamp)).total_seconds()<=NI_INCIDENT_MAX_AGE:aged+=1;continue
+                if (NI_RESOLVED.search(title) or NI_RESOLVED.search(detail)) and not NI_ONGOING.search(title+' '+detail):resolved+=1;continue
+            out[str(key)]={**p,'id':nation+':'+str(key),'name':title[:160],'time':stamp,'detail':detail[:280],'nation':nation,'url':link if safe else None,**({'urlScope':url_scope} if strict_links else {})}
+        if entries and not out and aged+resolved<len(entries):raise ValueError(f'Unrecognised traffic feed: {len(entries)} entries, {missing_identity} missing title/identity, {rejected_links} non-approved links; shapes={rejected_link_shapes}')
         return list(out.values())
+    def traffic_ni_works():
+        raw=fetch(TRAFFIC_NI_WORKS);link=channel_link(raw)
+        if not link:raise ValueError('TrafficWatchNI roadworks channel link missing or not official')
+        entries=rss(raw);now=dt.datetime.now(UTC);out={};undated=0
+        for r in entries:
+            title=txt(r.get('title'));key=r.get('guid')
+            if not title or not key:continue
+            detail=txt(r.get('description'));m=NI_WORKS_WINDOW.search(detail)
+            start=ni_local(m.group(2),m.group(3),m.group(4),m.group(1)) if m else None;end=ni_local(m.group(6),m.group(7),m.group(8),m.group(5)) if m else None
+            if not start or not end or end<start:undated+=1;continue
+            if not start<=now<=end:continue
+            impact=title.split(' - ',1)[1].split(',',1)[0].strip() if ' - ' in title else ''
+            out[str(key)]={'id':'NI-works:'+str(key),'name':title.split(' - ',1)[0][:160],'impact':impact[:60] or 'Unspecified','time':start.isoformat(),'start':start.isoformat(),'end':end.isoformat(),'detail':detail[:280],'nation':'Northern Ireland','url':link,'urlScope':'feed','status':'Within published dates'}
+        if entries and not out and undated==len(entries):raise ValueError('Unrecognised NI roadworks schedule format')
+        return sorted(out.values(),key=lambda x:(x['end'],x['id']))
     def traffic():return road_feed(TRAFFIC,'Wales')
     def traffic_ni():return road_feed(TRAFFIC_NI,'Northern Ireland',True)
     def scottish_levels():
@@ -244,6 +293,7 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
             'english_levels':(english_levels,900,3600,'This uses Environment Agency flood and river level data from the real-time data API (Beta) · OGL v3.0 · inland stage observations, not warnings'),
             'scottish_levels':(scottish_levels,900,3600,'SEPA hydrometric data · Open Government Licence v3.0 · provisional local gauge levels, not warnings'),
             'traffic_london':(traffic_london,300,1200,'Powered by TfL Open Data · published London road disruptions · not all England'),
-            'traffic_ni':(traffic_ni,600,1800,'DfI Traffic Information and Control Centre · TrafficWatchNI · trunk roads and motorways'),
+            'traffic_ni':(traffic_ni,600,1800,'DfI Traffic Information and Control Centre · TrafficWatchNI · published NI road incidents (last 48 h, unresolved) · trafficwatchni.com'),
+            'traffic_ni_works':(traffic_ni_works,1800,7200,'DfI Traffic Information and Control Centre · TrafficWatchNI · registered NI roadworks within published dates, not live incidents · trafficwatchni.com'),
             'coastal':(coast,900,3600,'This uses Environment Agency tide gauge data from the real-time data API (Beta) · OGL v3.0 · sampled stations'),
             'traffic':(traffic,600,1800,'Traffic Wales © Crown copyright · motorway and trunk-road notices · Wales only')}

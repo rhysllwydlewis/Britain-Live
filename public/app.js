@@ -316,7 +316,7 @@ function restoreContinuity(){
   const p=position.target;
   const safeTarget=p&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Number.isFinite(p.z)&&p.lat>=48&&p.lat<=62&&p.lon>=-13&&p.lon<=5&&p.z>=.5&&p.z<=4;
   scene=position.scene;idx=position.idx;duration=position.duration;started=performance.now()-position.elapsed;
-  weatherPhase=Number.isInteger(position.phase)&&position.phase>=0&&position.phase<=(scene==='traffic'?4:2)?position.phase:0;
+  weatherPhase=Number.isInteger(position.phase)&&position.phase>=0&&position.phase<=(scene==='traffic'?6:2)?position.phase:0;
   energyPanel=scene==='energy'?Math.min(5,Math.floor(position.elapsed/12000)):0;
   target=safeTarget?{lat:p.lat,lon:p.lon,z:p.z}:{lat:55.35,lon:-3.5,z:.94};cam={...target};
   regionalName=typeof position.name==='string'?position.name.slice(0,180):'';regionalDetail=typeof position.detail==='string'?position.detail.slice(0,240):'';regionalCutId=typeof position.cutId==='string'?position.cutId:null;

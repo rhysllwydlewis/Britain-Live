@@ -595,6 +595,8 @@ def snapshot():
                 else:d={**d,'rows':[r for r in rr if r.get('start','')<=at.isoformat()<=r.get('end','')]}
             if status=='available' and k=='weather_warnings':
                 d={**d,'rows':current_warnings(d['rows'],at)}
+            if status=='available' and k=='traffic_ni_works':
+                d={**d,'rows':[r for r in d['rows'] or [] if r.get('start','')<=at.isoformat()<=r.get('end','')]}
             if status=='available' and k=='weather_met':
                 d={**d,'rows':[r for r in d['rows'] or [] if met_fresh(r,at)]}
                 if not d['rows']:status='stale'

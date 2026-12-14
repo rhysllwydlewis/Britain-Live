@@ -63,7 +63,10 @@ class OperationsTests(unittest.TestCase):
   raw[0]['current']['wave_height']=-1
   self.assertEqual(len(fn()),9)
  def test_ni_links(self):
-  raw=b'<rss><channel><item><title>Notice</title><guid>one</guid><link>https://trafficwatchni.com/twni/traffic-news</link></item></channel></rss>'
+  # V3.6: NI notices need a current pubDate (feed retains old/cleared notices).
+  from email.utils import format_datetime
+  pub=('<pubDate>'+format_datetime(dt.datetime.now(server.UTC))+'</pubDate>').encode()
+  raw=b'<rss><channel><item><title>Notice</title>'+pub+b'<guid>one</guid><link>https://trafficwatchni.com/twni/traffic-news</link></item></channel></rss>'
   fn=extensions.create_feeds(lambda u:{},lambda u:raw,server.rss,server.iso,server.num,server.txt,server.point)['traffic_ni'][0]
   self.assertEqual(fn()[0]['nation'],'Northern Ireland')
   self.assertTrue(fn()[0]['url'].startswith('https://trafficwatchni.com/'))
@@ -72,7 +75,9 @@ class OperationsTests(unittest.TestCase):
   raw=raw.replace(b'http://trafficwatchni.com/',b'http://trafficwatchni.com.evil.example/')
   with self.assertRaises(ValueError):fn()
  def test_ni_guid_permalink(self):
-  raw=b'<rss><channel><item><title>Notice</title><guid>https://trafficwatchni.com/twni/traffic-news</guid></item></channel></rss>'
+  from email.utils import format_datetime
+  pub=('<pubDate>'+format_datetime(dt.datetime.now(server.UTC))+'</pubDate>').encode()
+  raw=b'<rss><channel><item><title>Notice</title>'+pub+b'<guid>https://trafficwatchni.com/twni/traffic-news</guid></item></channel></rss>'
   fn=extensions.create_feeds(lambda u:{},lambda u:raw,server.rss,server.iso,server.num,server.txt,server.point)['traffic_ni'][0]
   self.assertEqual(fn()[0]['url'],'https://trafficwatchni.com/twni/traffic-news')
   raw=raw.replace(b'<guid>',b'<guid isPermaLink="false">')
