@@ -14,6 +14,7 @@ on:
       - 'ni_grid.py'
       - 'seismic.py'
       - 'rainfall.py'
+      - 'met_forecast.py'
       - 'waze_traffic.py'
       - 'operations.py'
   workflow_dispatch:
