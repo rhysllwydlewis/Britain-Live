@@ -127,6 +127,13 @@ with sync_playwright() as p:
  assert 'Environment Agency rainfall data' in page.locator('#source').inner_text()
  assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom<=document.querySelector("#source").getBoundingClientRect().top+2')
  page.screenshot(path=str(out/'weather-observed-rain.png'))
+ page.evaluate("""()=>{data.feeds.weather.status='stale';data.feeds.weather_met={status:'available',source:'MET Norway',rows:[{id:'MET:Cardiff',name:'Cardiff',temp:9,wind:12,time:new Date().toISOString(),lat:51.48,lon:-3.18}]};render()}""")
+ assert 'limited coverage' in page.locator('#title').inner_text()
+ assert 'MET Norway' in page.locator('#source').inner_text()
+ assert 'No substituted UK grid' in page.locator('#detail').inner_text()
+ page.screenshot(path=str(out/'weather-met-fallback.png'))
+ page.evaluate("data.feeds.weather.status='available';delete data.feeds.weather_met;render()")
+
  # Overview coverage phase uses actual API registry and must fit the broadcast.
  page.evaluate('setScene("overview")');wait_for(page,'!changing&&scene==="overview"')
  page.evaluate('started=performance.now()-19000');wait_for(page,'weatherPhase===1 && !!document.querySelector(".coverage-matrix")')
