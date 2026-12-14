@@ -13,7 +13,7 @@ Non-commercial, UK-focused 16:9 automated environmental dashboard. No runtime de
 
 ## Category identity — V2.5
 
-Ten muted pastel category accents, a title-free category strip, and a restrained yellow breaking-news overlay. Every incident returns to the saved broadcast scene and elapsed time; all subsequent reports wait at least five seconds of normal programming, including major reports. Severity, radar and data-specific colour scales are unchanged.
+Ten muted pastel category accents, a title-free category strip with scheduler-driven progress under the active category, and a restrained yellow breaking-news overlay with its own progress indicator. Every incident returns to the saved broadcast scene and elapsed time; all subsequent reports wait at least five seconds of normal programming, including major reports. Severity, radar and data-specific colour scales are unchanged.
 
 ## Release candidate — V2.4
 

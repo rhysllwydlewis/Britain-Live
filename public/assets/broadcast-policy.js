@@ -27,6 +27,7 @@ const BroadcastPolicy=(()=>{
   if(scene==='quake'&&rows.some(r=>r.magnitude>=4&&Date.parse(r.time)>now-86400000&&Date.parse(r.time)<=now))return 36000;
   return 30000;
  }
+ function progress(elapsed,duration){return Number.isFinite(elapsed)&&Number.isFinite(duration)&&duration>0?Math.max(0,Math.min(1,elapsed/duration)):0;}
  const incidentGapMs=5000;
  function select(queue,{focus=null,held=false,cooling=false}={}){
   if(focus||cooling)return null;
@@ -34,6 +35,6 @@ const BroadcastPolicy=(()=>{
   // A major report may override an operator hold, never another report or the gap.
   return urgent||(!held?queue[0]||null:null);
  }
- return {scenes,maxCategories,major,eligible,refresh,ordered,duration,select,incidentGapMs};
+ return {scenes,maxCategories,major,eligible,refresh,ordered,duration,select,incidentGapMs,progress};
 })();
 if(typeof module!=='undefined')module.exports=BroadcastPolicy;

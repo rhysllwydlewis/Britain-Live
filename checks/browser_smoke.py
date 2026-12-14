@@ -111,6 +111,17 @@ with sync_playwright() as p:
  for k in ['overview','weather','flood','quake','air','sewage']:
   if k!='overview':page.evaluate(f'setScene("{k}")');page.wait_for_timeout(1600)
   fits=page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');print(page.evaluate("[...document.querySelectorAll('#detail,#source,.scene,.overview-grid,.overview-card,.citystrip')].map(e=>[e.className,e.id,e.getBoundingClientRect().top,e.getBoundingClientRect().bottom])"));print(k,page.locator('#title').inner_text(),fits);assert fits,k;print('rail sizes',page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].map(e=>[e.querySelector('h2').textContent,e.scrollHeight,e.clientHeight,e.getBoundingClientRect().bottom])"));assert page.evaluate("[...document.querySelectorAll('.railpanel,.broadcast-panel')].every(e=>e.scrollHeight<=e.clientHeight+2 && e.getBoundingClientRect().bottom<=document.querySelector('main').getBoundingClientRect().bottom)"), 'left rail clipping';page.screenshot(path=str(out/(k+'.png')))
+ # Real animation clock drives the underline; only one normal tab has a fill.
+ page.evaluate('setScene("weather")');wait_for(page,'!changing&&scene==="weather"')
+ page.evaluate('started=performance.now()-duration*.25;updateCategoryProgress()')
+ first=page.evaluate('parseFloat(getComputedStyle(document.querySelector("#screen")).getPropertyValue("--view-progress"))')
+ page.wait_for_timeout(500)
+ second=page.evaluate('parseFloat(getComputedStyle(document.querySelector("#screen")).getPropertyValue("--view-progress"))')
+ assert .24<=first<=.28 and second>first, (first,second)
+ assert page.evaluate('[...document.querySelectorAll(".header-topics>[data-topic]")].filter(e=>getComputedStyle(e,"::after").display!=="none"&&getComputedStyle(e,"::after").content!=="none").length===1')
+ page.evaluate('started=performance.now()-duration*.5;updateCategoryProgress()')
+ assert page.evaluate('Math.abs(new DOMMatrix(getComputedStyle(document.querySelector(".header-topics .current"),"::after").transform).a-.5)<.02')
+ page.screenshot(path=str(out/'category-progress.png'))
  assert page.evaluate('topics.length<=10 && new Set(topics).size===topics.length')
  assert page.evaluate('document.querySelectorAll(".header-topics [data-topic]").length===10 && !document.querySelector(".header-centre strong")')
  assert page.evaluate('new Set([...document.querySelectorAll(".header-topics [data-topic]")].map(e=>getComputedStyle(e).getPropertyValue("--topic-tone"))).size===10')
@@ -158,7 +169,7 @@ with sync_playwright() as p:
  ops=b.new_page(viewport={'width':1440,'height':1000});ops.goto(origin+'/ops');ops.locator('#token').fill(os.environ['OPS_TOKEN']);ops.locator('#auth button').click();wait_for(ops,'!document.querySelector("#dashboard").hidden');assert ops.locator('#feeds tr').count()>=10;ops.screenshot(path=str(out/'operations.png'));ops.close()
  page.evaluate('setScene("flood")');wait_for(page,'!changing && scene==="flood"');page.evaluate('started=performance.now()-12000');wait_for(page,'weatherPhase===1 && target.z===2');assert page.locator('#mapnote').inner_text().startswith('Existing warning area');page.evaluate('started=performance.now()-25000');wait_for(page,'weatherPhase===2 && target.z<1');print('existing-event map tour and return passed')
  page.evaluate('setScene("quake",{...rows("quake")[0],topic:"quake",detectedAt:new Date().toISOString()})');wait_for(page,'!changing&&focus?.topic==="quake"');assert page.locator('#title').inner_text()=='Example earthquake';assert page.evaluate('document.querySelector("#detail").getBoundingClientRect().bottom <= document.querySelector("#source").getBoundingClientRect().top');page.screenshot(path=str(out/'incident.png'));page.evaluate('started=performance.now()-duration-100');page.wait_for_timeout(850);assert page.locator('#title').inner_text()!='Example earthquake';print('automatic rotation resumed');
- wait_for(page,"!changing");page.evaluate('window.fetch=async()=>({ok:true,json:async()=>({...data,feeds:{...data.feeds,weather:{...data.feeds.weather,status:"stale"},weather_grid:{...data.feeds.weather_grid,status:"stale"}}})});data.feeds.weather.status="stale";data.feeds.weather_grid.status="stale";setScene("weather")');wait_for(page,'!changing && scene==="weather"');assert '—' in page.locator('#summary').inner_text();print('stale data is not displayed as zero');print('errors',errors);assert not errors
+ page.evaluate('''async()=>{window.fetch=async()=>({ok:true,json:async()=>({...data,feeds:{...data.feeds,weather:{...data.feeds.weather,status:"stale"},weather_grid:{...data.feeds.weather_grid,status:"stale"}}})});while(polling||changing)await new Promise(r=>setTimeout(r,25));await poll();setScene("weather");}''');wait_for(page,'!changing&&!polling&&scene==="weather"&&!active("weather")');assert '—' in page.locator('#summary').inner_text();print('stale data is not displayed as zero');print('errors',errors);assert not errors
  # Exercise the actual tile loader using an intercepted PNG, never a live-data claim.
  import struct,zlib
  def chunk(k,d):return struct.pack('>I',len(d))+k+d+struct.pack('>I',zlib.crc32(k+d)&0xffffffff)
@@ -231,11 +242,15 @@ with sync_playwright() as p:
  assert not recovery.locator('.header-topics').is_visible()
  assert recovery.locator('#breakingCategory').inner_text()=='Earthquakes'
  assert recovery.locator('#breakingTitle').inner_text()==ev['name']
+ saved_fraction=recovery.evaluate('suspendedTour.elapsed/suspendedTour.duration')
+ recovery.evaluate('started=performance.now()-duration*.5;updateCategoryProgress()')
+ assert recovery.evaluate('Math.abs(new DOMMatrix(getComputedStyle(document.querySelector("#breakingOverlay"),"::after").transform).a-.5)<.02')
  recovery.screenshot(path=str(out/'regional-interruption.png'))
  recovery.evaluate('started=performance.now()-duration-10')
  wait_for(recovery,'!changing && !focus && scene==="weather"')
  resumed=recovery.evaluate('()=>({scene,idx,phase:weatherPhase,target:{...target},name:regionalName})')
  assert resumed==tour,(tour,resumed)
+ assert abs(recovery.evaluate('parseFloat(document.querySelector("#screen").style.getPropertyValue("--view-progress"))')-saved_fraction)<.04
  assert not recovery.locator('#breakingOverlay').is_visible()
  assert recovery.locator('.header-topics').is_visible()
  recovery.screenshot(path=str(out/'regional-resumed.png'))
