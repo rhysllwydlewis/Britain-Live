@@ -19,7 +19,7 @@ def warnings():
 def scotland():
     url='https://downloads.srwr.scot/export/disruptions-daily/'
     with urlopen(Request(url,headers={'User-Agent':'BritainLive source qualification'}),timeout=30) as r:
-        data=r.read(50_000_001);last=r.headers.get('Last-Modified');actual=r.geturl()
+        data=r.read(50_000_001);last=r.headers.get('Last-Modified');actual=r.geturl().split('?',1)[0]
     if len(data)>50_000_000:raise ValueError('Archive exceeds inspection cap')
     if not zipfile.is_zipfile(io.BytesIO(data)):return {'responseBytes':len(data),'lastModified':last,'finalUrl':actual,'archive':False}
     out=[]
@@ -32,7 +32,13 @@ def scotland():
                     item['header']=next(reader,[])[:80]
                     item['sampleColumns']=len(next(reader,[]))
             out.append(item)
-    return {'files':out,'lastModified':last,'finalUrl':actual}
+        with z.open('CurrentActivities.csv') as f:
+            reader=csv.DictReader(io.TextIOWrapper(f,encoding='utf-8-sig',errors='strict'));from collections import Counter
+            status=Counter();category=Counter();timings={}
+            for row in reader:
+                state=row['ActivityStatus'];status[state]+=1;category[row['Category']]+=1
+                if state not in timings:timings[state]={k:row[k] for k in ('StartDateTimeUTC','EndDateTimeUTC','ActualStartDateTimeUTC','LastUpdatedDateTimeUTC','TrafficImpact','TrafficManagement')}
+    return {'files':out,'lastModified':last,'finalUrl':actual,'statusCounts':dict(status),'categoryCounts':dict(category),'timingSamples':timings}
 def air():
     base='https://uk-air.defra.gov.uk/sos-ukair/service'
     q=base+'?'+urlencode({'service':'SOS','version':'2.0.0','request':'GetCapabilities'})
@@ -51,11 +57,17 @@ def met():
         d=json.load(r);expiry=r.headers.get('Expires');modified=r.headers.get('Last-Modified')
     p=d['properties'];t=p['timeseries'][0]
     return {'updatedAt':p['meta']['updated_at'],'units':p['meta']['units'],'firstTime':t['time'],'instant':list(t['data']['instant']['details']),'periods':list(t['data']),'expires':expiry,'lastModified':modified}
+def rain_metadata():
+    inv=server.js('https://environment.data.gov.uk/flood-monitoring/id/stations?parameter=rainfall&_limit=10000')['items']
+    latest=server.js('https://environment.data.gov.uk/flood-monitoring/data/readings?parameter=rainfall&latest&_limit=10000')['items']
+    from collections import Counter
+    measures=[m for s in inv for m in (s.get('measures') if isinstance(s.get('measures'),list) else [s.get('measures')]) if isinstance(m,dict)]
+    return {'stations':len(inv),'measureKinds':[{'kind':str(k),'count':v} for k,v in Counter((m.get('parameter'),m.get('period'),m.get('unitName'),m.get('valueType')) for m in measures).most_common(15)],'measureSample':measures[:2],'readingCount':len(latest),'readingSample':latest[:2]}
 def run(item):
     k,fn=item
     try:return k,fn()
     except Exception as e:return k,{'error':str(e)[:250]}
 if __name__=='__main__':
     with ThreadPoolExecutor(max_workers=4) as p:
-        results=dict(p.map(run,[('warnings',warnings),('scottishRoadworks',scotland),('airSOS',air),('coastalInventory',tides),('metNorway',met)]))
+        results=dict(p.map(run,[('warnings',warnings),('scottishRoadworks',scotland),('airSOS',air),('coastalInventory',tides),('metNorway',met),('rainMetadata',rain_metadata)]))
     print(json.dumps({'checkedAt':server.now(),**results},indent=2,ensure_ascii=False),flush=True)
