@@ -16,7 +16,7 @@ def probe(key,fn):
         response=fn()
         rows=response["rows"] if isinstance(response,dict) else response
         result.update(status="available",rows=len(rows),mapped=sum("lat" in r and "lon" in r for r in rows))
-        if key in ("english_levels","scottish_levels","coastal","marine"):
+        if key in ("english_levels","scottish_levels","coastal","marine","rainfall_ea"):
             times=sorted(r["time"] for r in rows if r.get("time"))
             result["oldestObservation"]=times[0] if times else None
             result["latestObservation"]=times[-1] if times else None
