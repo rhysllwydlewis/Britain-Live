@@ -54,6 +54,15 @@ class OperationsTests(unittest.TestCase):
   self.assertEqual(fn()[0]['url'],'https://trafficwatchni.com/twni/traffic-news')
   raw=raw.replace(b'http://trafficwatchni.com/',b'http://trafficwatchni.com.evil.example/')
   with self.assertRaises(ValueError):fn()
+ def test_tfl_london(self):
+  now=dt.datetime.now(server.UTC)
+  raw=[{'id':'TIMS-123','status':'Active','location':'Test road','currentUpdateDateTime':now.isoformat(),'startDateTime':(now-dt.timedelta(hours=1)).isoformat(),'endDateTime':(now+dt.timedelta(hours=1)).isoformat(),'geography':{'type':'Point','coordinates':[-0.12,51.5]},'currentUpdate':'Closure','severity':'Serious','category':'Works'}]
+  fn=extensions.create_feeds(lambda u:raw,lambda u:b'',server.rss,server.iso,server.num,server.txt,server.point)['traffic_london'][0]
+  row=fn()[0];self.assertEqual(row['id'],'London:TIMS-123');self.assertEqual(row['lat'],51.5);self.assertEqual(row['lon'],-0.12)
+  raw[0]['status']='Active Long Term';self.assertEqual(len(fn()),1)
+  raw[0]['endDateTime']=(now-dt.timedelta(minutes=1)).isoformat();self.assertEqual(fn(),[])
+  raw[0]['endDateTime']=(now+dt.timedelta(hours=1)).isoformat();raw[0]['id']='invalid'
+  with self.assertRaises(ValueError):fn()
  def test_scottish_overflow(self):
   now=dt.datetime.now(server.UTC);stamp=now.isoformat();old=(now-dt.timedelta(hours=4)).isoformat();start=(now-dt.timedelta(minutes=30)).isoformat()
   row={'ASSET_ID':'a','ASSET_NAME':'Example','RECEIVING_WATER':'River','OVERFLOW_STATUS_ID':'13','OVERFLOW_START_DATETIME':start,'OVERFLOW_END_DATETIME':'','LAST_TRANSMITTED_DATETIME':stamp,'DISCHARGE_OVERFLOW_LOCATION_LATITUDE':'55.6','DISCHARGE_OVERFLOW_LOCATION_LONGITUDE':'-4.5'}
