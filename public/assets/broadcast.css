@@ -232,3 +232,15 @@ header{gap:17px;padding:0 22px;background:linear-gradient(100deg,#0b1826,#142a40
 .breaking-overlay::after{transform-origin:left center;transform:scaleX(var(--view-progress))}
 #screen[data-breaking=true] .right.major-report #eyebrow{color:var(--breaking-tone);background:transparent;border-left:0;padding:0}
 @media(prefers-reduced-motion:reduce){.header-topics>[data-topic].current::after,.breaking-overlay::after{transition:none}}
+
+/* Lifecycle straps use muted editorial colours; hazard legends remain independent. */
+#screen[data-incident-kind=update]{--breaking-tone:#B8CDE0}
+#screen[data-incident-kind=resolved]{--breaking-tone:#B9CEBC}
+#screen[data-incident-kind=major]{--breaking-tone:#D9B5A8}
+.breaking-overlay{inset:8px 0;padding:6px 12px 11px;gap:11px;border-color:color-mix(in srgb,var(--breaking-tone) 70%,#514b3d);border-left-color:color-mix(in srgb,var(--breaking-tone) 65%,#615b50);background:linear-gradient(100deg,var(--breaking-tone),color-mix(in srgb,var(--breaking-tone) 73%,#faf6eb))}
+.breaking-tag{font-size:16px;letter-spacing:.45px}
+.breaking-category{font-size:15px;padding:6px 8px}
+.breaking-copy{gap:1px}
+.breaking-copy b{font-size:20px;line-height:1.17}
+.breaking-copy small{font-size:13px;line-height:1.2;color:#303b40}
+.breaking-overlay::before,.breaking-overlay::after{background:#36454c}

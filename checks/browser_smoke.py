@@ -289,6 +289,8 @@ with sync_playwright() as p:
  assert recovery.locator('#breakingTitle').inner_text()=='Power cut in TEST — Cardiff'
  assert recovery.locator('#breakingCategory').inner_text()=='Energy & Power'
  assert '250' in recovery.locator('#summary').inner_text()
+ assert '250 customers off supply' in recovery.locator('#breakingMeta').inner_text()
+ assert 'Source: Northern Powergrid' in recovery.locator('#breakingSource').inner_text()
  recovery.screenshot(path=str(out/'powercut-interruption.png'))
  recovery.evaluate('started=performance.now()-duration-10')
  wait_for(recovery,'!changing && !focus && scene==="overview"')
@@ -310,7 +312,8 @@ with sync_playwright() as p:
  assert recovery.evaluate('started-lastIncidentEndedAt>=5000')
  assert recovery.locator('#breakingOverlay').is_visible()
  assert recovery.locator('#breakingCategory').inner_text()=='Energy & Power'
- assert 'MAJOR REPORT' in recovery.locator('#eyebrow').inner_text()
+ assert 'MAJOR INCIDENT' in recovery.locator('#eyebrow').inner_text()
+ assert recovery.locator('.breaking-tag').inner_text()=='MAJOR INCIDENT'
  assert '6,000' in recovery.locator('#summary').inner_text()
  recovery.screenshot(path=str(out/'major-report.png'))
  recovery.evaluate('started=performance.now()-duration-10')
@@ -320,6 +323,17 @@ with sync_playwright() as p:
  recovery.evaluate('poll()');wait_for(recovery,'!changing&&focus?.id==="routine-q"',timeout=8500)
  assert recovery.evaluate('started-lastIncidentEndedAt>=5000')
  print('Major report uses current provider severity, interrupts operator hold and retains routine report until release',flush=True)
+ recovery.evaluate('started=performance.now()-duration-10');wait_for(recovery,'!changing&&!focus')
+ stamp5=server.now()
+ resolved={**cut,'incidentKind':'resolved','resolution':'Supply restored','resolvedAt':stamp5,'detectedAt':stamp5,'eventId':'resolved-test'}
+ fresh['feeds']['powercuts']['rows']=[r for r in fresh['feeds']['powercuts']['rows'] if r['id']!=cut['id']]
+ fresh['feeds']['powercuts']['resolutions']=[resolved];fresh['events']=[resolved]
+ recovery.evaluate('poll()');wait_for(recovery,'!changing&&focus?.incidentKind==="resolved"',timeout=8500)
+ assert recovery.locator('.breaking-tag').inner_text()=='INCIDENT RESOLVED'
+ assert 'Restored' in recovery.locator('#summary').inner_text()
+ assert 'previously off supply' in recovery.locator('#breakingMeta').inner_text()
+ recovery.screenshot(path=str(out/'resolved-incident.png'))
+ recovery.evaluate('started=performance.now()-duration-10');wait_for(recovery,'!changing&&!focus')
  assert not errors2,errors2
  # Deliberate single-frame failure must recover without page reload.
  before=recovery.evaluate('framesRendered')

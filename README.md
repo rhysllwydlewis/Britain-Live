@@ -139,3 +139,5 @@ Every topic now has a map tour: after 11 seconds, it zooms to an existing releva
 History is written atomically to DATA_DIR/history.json (default /tmp/britain-live), and retained for up to 48 hours and 288 samples per feed. Current incident data are never restored as fresh. A persistent Railway volume is optional.
 
 Checks: 16 backend fixture tests; all six scenes at 1920x1080; existing-event map zoom and return; incident interruption recovery; stale feed handling; simulated radar frame switching and fallback; no browser JavaScript exceptions. These are controlled tests, not proof of upstream connectivity or continuous uptime. Remaining acceptance gaps: live API validation and soak test on the target host; full UK flood/overflow coverage; original-render terrain detail.
+
+Incident straps include provider-supplied impact, source, time and estimated restoration when known, with distinct lifecycle labels and a same-browser operator queue monitor.
