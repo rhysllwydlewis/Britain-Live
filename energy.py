@@ -222,7 +222,8 @@ def create_feeds(js,iso,num,txt,point):
             # The published API includes future planned entries. Only report
             # positive-count HV/LV faults with observed active job states.
             if kind=='PSI' or n==0:continue
-            if kind not in ('HV','LV') or status not in ('A','I','OR'):raise ValueError('SSEN unrecognised positive-count fault state')
+            # IN was observed on a current positive-count LV record in the live PowerTrack response (14 Dec 2026). Counts remain provider-reported, not confirmed off supply.
+            if kind not in ('HV','LV') or status not in ('A','I','IN','OR'):raise ValueError('SSEN unrecognised positive-count fault state')
             t=iso(x.get('loggedAtUtc'));loc=x.get('location') or {}
             if not t:raise ValueError('SSEN fault timestamp missing')
             if dt.datetime.fromisoformat(t)>dt.datetime.now(UTC)+dt.timedelta(seconds=120):continue
