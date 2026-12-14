@@ -218,4 +218,20 @@ class Tests(unittest.TestCase):
   self.assertEqual(len(result),1);self.assertEqual(result[0]['value'],.83);self.assertEqual(result[0]['quality'],254);self.assertNotIn('severity',result[0])
   with self.assertRaises(ValueError):run([other(q_code=150)])
 
+
+ def test_scottish_levels_expire_without_refetch_and_never_trigger_incidents(self):
+  import datetime as dt
+  at=dt.datetime.now(server.UTC)
+  current={'id':'SEPA:current','name':'Gauge','time':at.isoformat(),'value':.8,'quality':254,'unit':'m','lat':56.2,'lon':-4.2}
+  stale={**current,'id':'SEPA:stale','time':(at-dt.timedelta(hours=3)).isoformat()}
+  server.store('scottish_levels',[current,stale])
+  feed=server.snapshot()['feeds']['scottish_levels']
+  self.assertEqual(feed['status'],'available')
+  self.assertEqual([r['id'] for r in feed['rows']],['SEPA:current'])
+  server.store('scottish_levels',[stale])
+  feed=server.snapshot()['feeds']['scottish_levels']
+  self.assertEqual(feed['status'],'stale')
+  self.assertIsNone(feed['count'])
+  self.assertFalse(server.EVENT)
+
 if __name__=='__main__':unittest.main()
