@@ -191,19 +191,19 @@ Checks against the reviewed categories: (1) headline cards remain scoped — flo
 
 | PR | Category | Type | Exact-head broadcast CI | Merge / deploy |
 |---|---|---|---|---|
-| #17 | NI parity (pre-existing, fixed) | Code | 49287401984 success | Awaiting owner merge |
-| #18 | Weather | Code | 49293011428 success | Awaiting owner merge |
-| #19 | Flooding | Code | 49294109874 success | Awaiting owner merge |
-| #20 | Earthquakes | Docs | n/a (docs only) | Awaiting owner merge |
-| #21 | Air quality | Docs (code in #18) | n/a | Awaiting owner merge |
-| #22 | Storm overflows | Docs | n/a | Awaiting owner merge |
-| #23 | Energy | Code | 49295622494 success | Awaiting owner merge |
-| #24 | Outlook | Code | 49296116721 success | Awaiting owner merge |
-| #25 | Coastal | Code | 49296626793 success | Awaiting owner merge |
-| #26 | Transport | Code | 49298673658 (see PR) | Awaiting owner merge |
-| #27 | Overview reconciliation | Docs | n/a | Awaiting owner merge |
+| #17 | NI parity (pre-existing, fixed) | Code | 49287401984 success | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #18 | Weather | Code | 49293011428 success | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #19 | Flooding | Code | 49294109874 success | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #20 | Earthquakes | Docs | n/a (docs only) | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #21 | Air quality | Docs (code in #18) | n/a | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #22 | Storm overflows | Docs | n/a | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #23 | Energy | Code | 49295622494 success | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #24 | Outlook | Code | 49296116721 success | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #25 | Coastal | Code | 49296626793 success | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #26 | Transport | Code | 49298673658 (see PR) | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
+| #27 | Overview reconciliation | Docs | n/a | Merged 14 Dec 14:54–14:55 UTC · DEPLOYED (Railway 7c069cf6, 1af2d18) |
 
-PRs are stacked; merge in order #17 → #27. Merging to `main` (which deploys to Railway) was blocked by the session's permission policy, so nothing in V3.6 is DEPLOYED yet. `Live provider verification` fails overall on every head because of known external gaps (power operators, Scottish Water overdue, NI wind 502); no readiness check was weakened.
+All V3.6 PRs were merged in order on owner approval and deployed: Railway deployment 7c069cf6-099b-48ad-814a-2c5da317d6b5 (commit 1af2d18) SUCCESS. Production logs after start-up show only the known `energy_ni_wind` HTTP 502 (SONI upstream). `Live provider verification` fails overall on every head because of known external gaps (power operators, Scottish Water overdue, NI wind 502); no readiness check was weakened.
 
 #### Outstanding gaps (genuine, after V3.6)
 1. Wales flood warnings, river/rain levels, flood outlook — NRW registration.
@@ -306,27 +306,26 @@ Inspected server.py (model samples, weather/radar, floods, BGS, overflow provide
 
 Codes: C = configured source with relevant geographic scope, not necessarily presently available; P = partial/sampled/modelled or restricted scope; G = no configured feed for that subject; F = configured but evidenced failure in current runtime logs. Do not interpret C as continuous or comprehensive. NI = Northern Ireland. P0 critical coverage, P1 high-value expansion, P2 resilience/detail.
 
-## Geographic coverage matrix
+## Geographic coverage matrix — traffic light (updated 14 December 2026, after V3.6 deployment)
 
-| Existing category / actual subject | England | Wales | Scotland | NI |
+GREEN = covered by an official or labelled model source · AMBER = partial (some areas, networks or metrics) · RED = missing (registration, approval or provider feed needed) · N/A = no such service exists in that nation. The previous V3.0 baseline matrix is superseded by this one.
+
+| Category | England | Wales | Scotland | Northern Ireland |
 |---|---|---|---|---|
-| Overview | P | P | P | P |
-| Weather model | P | P | P | P |
-| Official severe weather warnings / station observations | G | G | G | G |
-| Flood warnings | C (EA) | G (dedicated NRW) | G (SEPA) | G (different warning system) |
-| River observations | G (separate gauge layer) | G | P (SEPA) | G |
-| Earthquakes | C (BGS) | C | C | C |
-| Air quality model | P | P | P | P |
-| Observed air quality / UK DAQI | G | G | G | G |
-| Storm overflows | P (9 companies) | P (Dŵr Cymru) | P (Scottish Water) | G |
-| Grid demand/generation/frequency/carbon | C (GB) | C (GB) | C (GB) | G |
-| Distribution outages | P | P (NGED; missing SPEN) | P (SSEN; missing SPEN) | G |
-| Daily outlook model | P | P | P | P |
-| Official outlook warnings | G | G | G | G |
-| Coastal tide gauges | P | P | P (verify actual gauge inventory) | P (verify actual gauge inventory) |
-| Marine waves model / measured buoys | P / G | P / G | P / G | P / G |
-| Road notices | P (London only) | P (trunk roads) | G | F (trunk roads) |
-| Rail disruption | G | G | G | G |
+| Weather model | GREEN (all 9 regions) | GREEN (incl. Powys, Wrexham) | GREEN (incl. Orkney, Shetland, Western Isles) | GREEN (8 sites, six counties) |
+| Weather warnings | GREEN (NSWWS, new) | GREEN (new) | GREEN (new) | GREEN (new) |
+| Flood warnings | GREEN (EA) | RED (NRW registration) | RED (SEPA approval) | N/A (no public flood-warning service) |
+| River levels | GREEN (EA 2,819 gauges) | RED (NRW registration) | GREEN (SEPA 344) | RED (DfI enquiry) |
+| Earthquakes | GREEN (BGS) | GREEN | GREEN | GREEN |
+| Air quality (model) | GREEN | GREEN | GREEN | GREEN |
+| Storm overflows | GREEN (9 of 9 companies) | AMBER (Hafren Dyfrdwy no live feed) | GREEN (Scottish Water; sometimes overdue at source) | RED (NI Water no live feed) |
+| Grid data | GREEN (GB) | GREEN (GB) | GREEN (GB) | AMBER (demand and generation live; wind down at SONI) |
+| Power cuts | AMBER (ENW missing) | AMBER (SPEN north missing) | AMBER (SPEN central/south missing) | RED (NIE registration) |
+| Daily outlook | GREEN + warnings | GREEN + warnings | GREEN + warnings | GREEN + warnings |
+| Coast and tides | GREEN (22 gauges) | GREEN (7) | GREEN (10; no Orkney gauge exists) | GREEN (2) |
+| Road incidents | AMBER (London only; NH registration) | AMBER (trunk roads) | RED (Traffic Scotland approval) | GREEN (TrafficWatchNI, repaired) |
+| Registered roadworks | AMBER (London only; Street Manager) | RED (no source found) | GREEN (SRWR) | GREEN (TrafficWatchNI, new) |
+| Rail disruption | RED (Rail Data Marketplace) | RED (Rail Data Marketplace) | RED (Rail Data Marketplace) | RED (Translink key) |
 
 Coverage is based on source jurisdiction, not rectangular map bounds. England's regions, Scottish islands, Welsh borders, NI counties and coastal areas must be tested at provider/service-area level, not inferred from a marker. No promise of coverage of Crown Dependencies, which are not part of the UK.
 
