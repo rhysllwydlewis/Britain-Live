@@ -46,9 +46,14 @@ def parse(payload,kind,num,now=None):
     return rows
 def create_feeds(js,num):
     def read(kind):
-        now=dt.datetime.now(UTC);day=now.astimezone(ZoneInfo('Europe/Dublin')).strftime('%d-%b-%Y');chart,area=SERIES[kind]
-        url=CHART+'?'+urlencode({'region':'NI','chartType':chart,'dateRange':'day','dateFrom':day,'dateTo':day,'areas':area})
-        return parse(js(url),kind,num,now)
+        now=dt.datetime.now(UTC);local=now.astimezone(ZoneInfo('Europe/Dublin'));chart,area=SERIES[kind]
+        def url(day):return CHART+'?'+urlencode({'region':'NI','chartType':chart,'dateRange':'day','dateFrom':day.strftime('%d-%b-%Y'),'dateTo':day.strftime('%d-%b-%Y'),'areas':area})
+        try:return parse(js(url(local.date())),kind,num,now)
+        except ValueError:
+            # Just after local midnight the new day holds only null placeholders; the previous
+            # evening's measurements are still within the one-hour freshness limit.
+            if local.hour>=2:raise
+            return parse(js(url(local.date()-dt.timedelta(days=1))),kind,num,now)
     return {'energy_ni_demand':(lambda:read('demand'),900,1800,ATTRIBUTION+' · Northern Ireland actual demand · MW'),
             'energy_ni_generation':(lambda:read('generation'),900,1800,ATTRIBUTION+' · Northern Ireland actual system generation · MW'),
             'energy_ni_wind':(lambda:read('wind'),900,1800,ATTRIBUTION+' · Northern Ireland actual wind output · MW')}
