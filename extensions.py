@@ -179,32 +179,7 @@ def create_feeds(js,fetch,rss,iso,num,txt,point):
             for attachment in (listing.get('details') or {}).get('attachments',[]):
                 path=attachment.get('url','');title=txt(attachment.get('title'))
                 if not isinstance(path,str) or not path.startswith(parent+'/') or not re.fullmatch(r'/[a-z0-9/-]+',path):continue
-                match=re.search(r'(\d{1,2}) ([A-Za-z]+) (\d{4})
-        raw=fetch(REPD)
-        try:decoded=raw.decode('utf-8-sig')
-        except UnicodeDecodeError:decoded=raw.decode('cp1252')
-        reader=csv.DictReader(io.StringIO(decoded))
-        required={'Ref ID','Site Name','Technology Type','Installed Capacity (MWelec)','Development Status (short)','X-coordinate','Y-coordinate','Country'}
-        if not required.issubset(reader.fieldnames or []):raise ValueError('Unexpected REPD schema')
-        out={}
-        for r in reader:
-            if r['Development Status (short)'].strip()!='Operational' or r['Country'].strip() not in ('England','Scotland','Wales'):continue
-            cap=num(r['Installed Capacity (MWelec)']);e=num(r['X-coordinate']);n=num(r['Y-coordinate'])
-            if cap is None or cap<20 or e is None or n is None or not -200000<=e<=1000000 or not -100000<=n<=1500000:continue
-            lat,lon=grid_latlon(e,n);p=point(lat,lon)
-            if not p or not r['Ref ID']:continue
-            key=r['Ref ID'];out[key]={**p,'id':key,'name':txt(r['Site Name'])[:100],'technology':txt(r['Technology Type']),'value':cap,'time':'2026-11-13T00:00:00+00:00'}
-        if not out:raise ValueError('No operational REPD projects')
-        return sorted(out.values(),key=lambda x:-x['value'])[:200]
-    return {'water_resources':(water_resources,21600,43200,'Environment Agency weekly drought reports · Crown copyright · OGL v3.0 · England only'),
-            'energy_sites':(sites,86400,172800,'DESNZ REPD October 2026, published 13 Nov · OGL v3.0 · selected operational projects ≥20 MW · approximate locations, not live output'),
-            'marine':(marine,1800,5400,'Open-Meteo Marine API · model wave height and period at offshore samples · not navigational advice'),
-            'scottish_levels':(scottish_levels,900,3600,'SEPA hydrometric data · Open Government Licence v3.0 · provisional local gauge levels, not warnings'),
-            'traffic_london':(traffic_london,300,1200,'Powered by TfL Open Data · published London road disruptions · not all England'),
-            'traffic_ni':(traffic_ni,600,1800,'DfI Traffic Information and Control Centre · TrafficWatchNI · trunk roads and motorways'),
-            'coastal':(coast,900,3600,'This uses Environment Agency tide gauge data from the real-time data API (Beta) · OGL v3.0 · sampled stations'),
-            'traffic':(traffic,600,1800,'Traffic Wales © Crown copyright · motorway and trunk-road notices · Wales only')}
-,title)
+                match=re.search(r'(\d{1,2}) ([A-Za-z]+) (\d{4})$',title)
                 if not match:continue
                 try:end=dt.datetime.strptime(match.group(0),'%d %B %Y').replace(tzinfo=UTC)
                 except ValueError:continue
