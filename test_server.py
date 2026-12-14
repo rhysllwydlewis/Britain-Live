@@ -255,4 +255,21 @@ class Tests(unittest.TestCase):
   with mock.patch.object(server,'js',side_effect=[{'count':1},page([feature(1,'Unknown status',stamp(0))],False)]),self.assertRaises(ValueError):
    server.overflow_company('Welsh Water','https://example.invalid')
 
+
+ def test_partial_power_coverage_and_welsh_known_counts(self):
+  import datetime as dt
+  at=dt.datetime.now(server.UTC);stamp=at.isoformat();old=(at-dt.timedelta(hours=4)).isoformat()
+  self.assertFalse(server.provider_incomplete({'status':'available'}))
+  self.assertTrue(server.provider_incomplete({'status':'available','partial':True}))
+  self.assertTrue(server.provider_incomplete({'status':'available','reconciliation':{'withheld':2}}))
+  self.assertTrue(server.provider_incomplete({'status':'unavailable'}))
+  row={'id':'Welsh Water:test','name':'Gauge','company':'Welsh Water','status':1,'time':None,'updated':stamp}
+  rows=[row,{**row,'id':'old','updated':old},{**row,'id':'unknown','status':None}]
+  server.store('sewage',{'rows':rows,'coverage':{'Welsh Water':{'status':'available','updated':stamp,'monitors':3,'active':2}}})
+  f=server.snapshot()['feeds']['sewage']
+  self.assertEqual(f['coverage']['Welsh Water']['monitors'],3)
+  self.assertEqual(f['coverage']['Welsh Water']['known'],1)
+  self.assertEqual(f['coverage']['Welsh Water']['active'],1)
+  self.assertEqual(server.broadcast_snapshot({'feeds':{'sewage':f}})['feeds']['sewage']['monitorTotals'],{'monitors':3,'active':1,'stopped':0,'unknown':2})
+
 if __name__=='__main__':unittest.main()
