@@ -19,6 +19,23 @@ def traffic(item):
             if p.scheme in ('http','https') and p.netloc.lower() in ('trafficwatchni.com','www.trafficwatchni.com') and p.path.startswith('/twni/'):count+=1
         return {'source':key,'entries':len(entries),'officialLinks':count,'eligibleForIntegration':bool(entries and count==len(entries))}
     except Exception as exc:return {'source':key,'error':str(exc)[:160]}
+def warning_candidates():
+    # Only inspect public, officially advertised resources; no public display or
+    # undocumented endpoints until their specific reuse rules are cleared.
+    result={}
+    try:
+        data=server.js('https://www.arcgis.com/sharing/rest/content/items/3f33c180f82a460ebc6f241d68841cd7?f=pjson')
+        if data.get('error'):raise ValueError('ArcGIS item inaccessible')
+        result['metOfficeEsri']={k:data.get(k) for k in ('title','type','access','url','licenseInfo','accessInformation')}
+    except Exception as exc:result['metOfficeEsri']={'error':str(exc)[:160]}
+    try:
+        import xml.etree.ElementTree as ET
+        root=ET.fromstring(server.fetch('https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-united-kingdom'))
+        if root.tag!='{http://www.w3.org/2005/Atom}feed':raise ValueError('Not an Atom feed')
+        entries=root.findall('{http://www.w3.org/2005/Atom}entry')
+        result['meteoalarm']={'entries':len(entries),'updated':root.findtext('{http://www.w3.org/2005/Atom}updated'),'rights':root.findtext('{http://www.w3.org/2005/Atom}rights'),'entryFieldNames':sorted({c.tag.split('}')[-1] for e in entries[:10] for c in e})}
+    except Exception as exc:result['meteoalarm']={'error':str(exc)[:160]}
+    return result
 if __name__=='__main__':
     with ThreadPoolExecutor(max_workers=3) as pool:rows=list(pool.map(traffic,URLS.items()))
-    print(json.dumps({'checkedAt':server.now(),'trafficWatchNI':rows},indent=2),flush=True)
+    print(json.dumps({'checkedAt':server.now(),'trafficWatchNI':rows,'warningCandidates':warning_candidates()},indent=2),flush=True)
