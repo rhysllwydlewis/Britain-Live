@@ -117,6 +117,20 @@ Outages.uk aggregator remains optional/secondary (BL-G07) and is not registered:
 | CC-O04 | Wales, Scotland, England | Official flood outlooks (NRW 5-day, SEPA Scottish Flood Forecast, FFC) | None | Missing | Flood outlook subject absent | NRW 5-day Flood Risk (same NRW subscription as CC-F03); SEPA forecast is web-only | REGISTRATION REQUIRED (NRW) / NO SUITABLE SOURCE FOUND (SEPA, FFC machine feed) |
 | CC-O05 | UK | Independent forecast resilience | MET Norway 4 capitals (#16) | Reporting | Resilience only | — | DEFERRED — POST-LAUNCH ENHANCEMENT (no further models) |
 
+### Category 9 — Coastal and marine (PR: Coverage Completion — Coastal)
+
+Inventory (probe batch 2, EA `stations?type=TideGauge`): 43 network stations = 41 UK + Jersey and Port Erin (Crown Dependencies, excluded from UK denominators). Live provider probe on #18 head: 34 fresh gauge readings.
+
+| Ref | Geographical area | Required data | Existing provider | Actual coverage | Gap identified | Proposed solution | Status |
+|---|---|---|---|---|---|---|---|
+| CC-C01 | England coast (22 gauges: Scilly to North Shields incl. Severn estuary, Thames, Wash, Humber, Morecambe Bay, Cumbria) | Measured sea level | EA/UKCFF tide gauge network | Reporting; Avonmouth Portbury, Hinkley Point, Harwich, Washpile stale at earlier samples | None geographic; individual stale gauges are provider telemetry | — | COVERED |
+| CC-C02 | Wales coast (7: Newport, Mumbles, Milford Haven, Fishguard, Barmouth, Holyhead, Llandudno) | As above | As above | Reporting; Mumbles, Fishguard stale at earlier samples | None geographic | — | COVERED |
+| CC-C03 | Scotland coast (10: Portpatrick, Millport, Leith, Tobermory, Aberdeen, Ullapool, Stornoway, Wick, Kinlochbervie, Lerwick) | As above | As above | Reporting; Ullapool, Stornoway stale at earlier samples | Orkney has no network gauge; east coast between Leith and Aberdeen unsampled | No other official real-time Scottish gauge feed (SEPA KiWIS coastal hydrometry is local datum, BODC is delayed) | COVERED (network limit recorded) |
+| CC-C04 | Northern Ireland coast (Bangor, Portrush) | As above | As above | 2/2 fresh (#17 probe 49276243303) | South Down/Carlingford and Lough Foyle not in network | — | COVERED (network limit) |
+| CC-C05 | Surrounding seas (Western Approaches, Channel, S/N North Sea, Cardigan Bay, Irish Sea, North Channel, Outer Hebrides, Shetland) | Wave height/period | Open-Meteo marine model, 10 samples | 10/10 at probe | None — labelled model | — | COVERED |
+| CC-C06 | Overview accuracy | Per-nation gauge reporting | Registry ignored gauges ("inventory not verified") | — | Overview understated measured coastal coverage | Coverage matrix Coastal row now shows reporting/expected UK gauges per nation (n/n), Crown Dependencies excluded, Orkney limit noted | IMPLEMENTED |
+| CC-C07 | UK | Measured waves (Cefas WaveNet), BODC, CCO | — | — | Not a geographic gap (model covers all seas); owner direction | — | DEFERRED — POST-LAUNCH ENHANCEMENT (KL-01, KL-06) |
+
 ## Live work register — update 14 December 2026 (V3.5 Northern Ireland parity pass)
 
 This table is the current operational backlog; the historical coverage matrix below is the V3.0 baseline, not a claim that open PRs are deployed. Agents: select one item, note the branch/PR and date here before duplicating work, and update the row with commit, live sample, CI, deployment and remaining limitations. Status sequence: OPEN → IN DEVELOPMENT → PR/TESTING → MERGED → LIVE VERIFIED; BLOCKED is a separate state with explicit next action. Never mark complete on fixture evidence alone. Keep owner signup actions in the companion checklist.
