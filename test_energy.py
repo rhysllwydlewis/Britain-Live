@@ -216,3 +216,21 @@ class EnergyTests(unittest.TestCase):
   self.assertEqual(sum(x['customers'] for x in rows),180);self.assertFalse(withheld)
   self.assertEqual(rows[0]['sourceEvidence']['status'],'matched');self.assertEqual(rows[1]['sourceEvidence']['status'],'single_source')
   with self.assertRaises(ValueError):reconcile({'A':[a,a]})
+
+
+ def test_nged_csv_survives_metadata_outage(self):
+  import csv,io
+  stamp=server.now()
+  row={'Incident ID':'fallback','Start Time':stamp,'Upload Date':stamp,'Region':'South Wales','Confirmed Off':17,'Status':'Emergency','Planned':'false','Location Latitude':51.5,'Location Longitude':-3.1}
+  b=io.StringIO();w=csv.DictWriter(b,fieldnames=list(row));w.writeheader();w.writerow(row)
+  def js(url):
+   if 'package_show' in url:raise OSError('metadata unavailable')
+   if '/records' in url:return {'total_count':0,'results':[]}
+   return {'metas':{'default':{'data_processed':stamp}}}
+  def fetch(url):
+   if url==energy.NGED_CSV:return b.getvalue().encode()
+   raise OSError('alternate unavailable')
+  a=energy.create_feeds(js,server.iso,server.num,server.txt,server.point,fetch=fetch)['powercuts'][0]()
+  self.assertEqual(a['coverage'][energy.OPERATORS[2]]['customers'],17)
+  self.assertEqual(a['coverage'][energy.OPERATORS[2]]['reconciliation']['availableSources'],1)
+  self.assertEqual(a['rows'][0]['sourceEvidence']['status'],'single_source')
