@@ -232,16 +232,21 @@ with sync_playwright() as p:
   if extra=='traffic':
    page.evaluate('started=performance.now()-duration/Extras.trafficPhaseCount()*2.5');wait_for(page,'weatherPhase===2');assert 'London' in page.locator('#title').inner_text();assert 'TfL' in page.locator('#source').inner_text();assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2')
   page.screenshot(path=str(out/(extra+'-second.png')))
+ # Freeze snapshot replacement while testing the additional in-page roadworks fixture.
+ # The independent polling and recovery checks below still exercise the real HTTP route.
+ wait_for(page,'!polling && (polling=true)')
  page.evaluate("""()=>{data.feeds.traffic_scotland_works={status:'available',source:'Scottish Road Works Register · OGL v3.0',rows:[{id:'SRWR:test:1',name:'TEST — Scottish works',time:new Date().toISOString(),archiveAt:new Date().toISOString(),lat:56.1,lon:-4.2,impact:'High',status:'Commenced'}]};weatherPhase=3;started=performance.now()-duration*3.05/Extras.trafficPhaseCount();render()}""")
  assert 'Scottish registered roadworks' in page.locator('#title').inner_text()
  assert 'not live traffic incidents' in page.locator('#mapnote').inner_text()
  assert 'Scottish Road Works Register' in page.locator('#source').inner_text()
  page.screenshot(path=str(out/'traffic-scottish-registered.png'))
+ phases=page.evaluate("() => ({count:Extras.trafficPhaseCount(),feeds:Extras.trafficKeys().map(k=>[k,active(k)])})")
+ assert phases['count']==5, phases
  page.evaluate('started=performance.now()-duration*4.05/Extras.trafficPhaseCount()');wait_for(page,'weatherPhase===4')
  assert 'Northern Ireland registered roadworks' in page.locator('#title').inner_text() and 'DfI Traffic Information and Control Centre' in page.locator('#source').inner_text()
  assert page.evaluate('document.querySelector("#scene").scrollHeight<=document.querySelector("#scene").clientHeight+2') and page.evaluate('[...document.querySelectorAll(".context-rail")].every(e=>e.scrollHeight<=e.clientHeight+2)')
  page.screenshot(path=str(out/'traffic-ni-roadworks.png'))
- page.evaluate('delete data.feeds.traffic_scotland_works;render()')
+ page.evaluate('delete data.feeds.traffic_scotland_works;polling=false;render()')
  ops=b.new_page(viewport={'width':1440,'height':1000});ops.goto(origin+'/ops');ops.locator('#token').fill(os.environ['OPS_TOKEN']);ops.locator('#auth button').click();wait_for(ops,'!document.querySelector("#dashboard").hidden');assert ops.locator('#feeds tr').count()>=10;ops.screenshot(path=str(out/'operations.png'));ops.close()
  page.evaluate('setScene("flood")');wait_for(page,'!changing && scene==="flood"');page.evaluate('started=performance.now()-12000');wait_for(page,'weatherPhase===1 && target.z===2');assert page.locator('#mapnote').inner_text().startswith('Existing warning area');page.evaluate('started=performance.now()-25000');wait_for(page,'weatherPhase===2 && target.z<1');assert 'Scottish water levels' in page.locator('#title').inner_text();assert 'SEPA' in page.locator('#source').inner_text();print('existing-event map tour and Scottish gauge phase passed')
  page.evaluate("""()=>{data.feeds.english_levels={status:'available',source:'This uses Environment Agency flood and river level data from the real-time data API (Beta)',rows:[{id:'EA:1',name:'TEST — EA gauge',time:new Date().toISOString(),lat:52.5,lon:-1.5,value:-.4,unit:'mASD'}]};render()}""")
