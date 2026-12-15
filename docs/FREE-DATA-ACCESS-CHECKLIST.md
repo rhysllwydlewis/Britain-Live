@@ -6,7 +6,7 @@
 | # | Provider / product | Where | Free access | Closes | Suggested Railway variables |
 |---|---|---|---|---|---|
 | 0 | Approve merges of PRs #17 → #27 in order | GitHub | — | Deploys all V3.6 integrations | — |
-| 1 | Natural Resources Wales — Live Flood Warnings & Alerts; River Levels, Rainfall & Sea Data; 5-day Flood Risk | https://api-portal.naturalresources.wales/ (products page) | Free OGL subscription (confirm quotas in portal) | CC-F03, CC-F04, CC-O04 (all Wales) | `NRW_FLOOD_WARNINGS_KEY`, `NRW_HYDROMETRY_KEY`, `NRW_FLOOD_RISK_KEY` |
+| 1 | Natural Resources Wales — Live Flood Warnings & Alerts; River Levels, Rainfall & Sea Data; 5-day Flood Risk | https://api-portal.naturalresources.wales/ (products page) | Free OGL subscription; all three keyed operations verified; not deployed | CC-F03, CC-F04, CC-O04 (all Wales) | `NRW_WARNINGS_KEY`, `NRW_STATIONS_KEY`, `NRW_OUTLOOK_KEY` (see [deployment and verification](NRW-FEEDS.md)) |
 | 2 | SP Energy Networks — Distribution Network Live Outages (SPEN_026) | https://spenergynetworks.opendatasoft.com/ (register) | Free registration | CC-E10 (central/south Scotland, North Wales, Merseyside, Cheshire) | `SPEN_ODS_API_KEY` |
 | 3 | Electricity North West — `live_incidents` | https://electricitynorthwest.opendatasoft.com/pages/registration_log_in/ | Free registration (anonymous API → 403) | CC-E11 (NW England) | `ENW_ODS_API_KEY` |
 | 4 | NIE Networks — Live Network Outages (`nie-networks-network-faults`) | https://nienetworks.opendatasoft.com/ | Free registration (anonymous → 403); confirm zero cost | CC-E12 (all NI) | `NIE_ODS_API_KEY` |
